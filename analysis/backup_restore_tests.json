@@ -437,7 +437,7 @@
       "issues": []
     },
     "TestBackupRestore::test_restore_snapshot_using_old_token_ownership": {
-      "description": "Single node: insert, snapshot; add node2 (token ownership changes), drop ks, recreate, copy node1's snapshot to upload/ and plain refresh on node1; only asserts 'SELECT COUNT(*) FROM ks.cf' executes (result not checked). Intends to check refresh of sstables containing ranges no longer owned by the node.",
+      "description": "Single node: insert, snapshot; add node2 (token ownership changes), drop ks, recreate, copy node1's snapshot to upload/ and plain refresh on node1; only asserts 'SELECT COUNT(*) FROM ks.cf' executes (result not checked); fails only if the refresh errors or Scylla crashes (teardown log check). A data check couldn't simply be added: RF=1, so reads of node2's ranges go to node2, which has no data, and the refresh ran only on node1. Intends to check refresh of sstables containing ranges no longer owned by the node.",
       "origin": {
         "sha": "ed96a49dd8",
         "date": "2016-01-19",
@@ -460,12 +460,22 @@
         "5a79419bc7": "file-level: class-wide next_gating mark (all tests gating)",
         "9232912f8f": "file-level: single_node marks"
       },
-      "relevance": "vnodes-only (skip_if tablets); runs only on next-dtest-consistent-topology (16 runs, 100%). Plain refresh with unowned ranges is the legacy path; proper multi-node restore is load-and-stream, now default for tablets.",
+      "relevance": "vnodes-only (skip_if tablets); runs only on next-dtest-consistent-topology (16 runs, 100%). On vnodes a plain refresh reshards the uploaded sstables and cleans them against the node's owned ranges (process_upload_dir in replica/distributed_loader.cc); load-and-stream is a different path, now default for tablets.",
       "duplicates": [
+        {
+          "path": "test/boost/sstable_directory_test.cc::sstable_directory_shared_sstables_reshard_correctly_with_owned_ranges",
+          "coverage": "partial",
+          "note": "regression test for scylladb/scylladb#14618 (segfault after refresh): reshard with owned ranges, but on one node, so no key falls outside them. Gap: a refresh after an ownership change"
+        },
+        {
+          "path": "test/boost/sstable_directory_test.cc::sstable_directory_test_reshard_vnodes",
+          "coverage": "partial",
+          "note": "vnodes reshard of uploaded sstables, one node"
+        },
         {
           "path": "test/cluster/test_refresh.py::test_refresh_with_streaming_scopes",
           "coverage": "partial",
-          "note": "refresh with load-and-stream across topologies with full data verification"
+          "note": "load-and-stream refresh (a different path from this plain refresh) across topologies, with full data verification"
         },
         {
           "path": "test/cluster/object_store/test_backup.py::test_restore_with_streaming_scopes",
@@ -474,16 +484,23 @@
         }
       ],
       "decision": "RED",
-      "reason": "Asserts nothing meaningful: only that SELECT COUNT(*) does not throw (result unchecked), so removal loses no real coverage. Also vnodes-only (skipped under tablets since 45967b0cde, dtest#5881). Proper multi-node restore with data checks lives in scylla test_refresh.py::test_refresh_with_streaming_scopes (load-and-stream, partial).",
+      "reason": "Per Evgeniy Naydanov (enaydanov) https://github.com/scylladb/scylla-dtest/pull/7931#pullrequestreview-6101861215: removal accepted. Bug: never checks the data, only that refresh and SELECT COUNT(*) don't error, so removal loses no real check. Vnodes-only (skipped under tablets since 45967b0cde, dtest#5881). The plain-refresh reshard/cleanup against owned ranges is covered on one node by boost sstable_directory_test (scylladb#14618); a refresh after an ownership change is the gap left.",
       "issues": [
         {
           "kind": "bug",
-          "tag": "cant-fail",
+          "tag": "weak-check",
           "ref": "backup_restore_tests.py",
-          "text": "Only asserts SELECT COUNT(*) executes; result unchecked."
+          "text": "Never checks the data: fails only if refresh errors or Scylla crashes; SELECT COUNT(*) result unchecked."
         }
       ],
-      "jira": "DTEST-941"
+      "jira": "DTEST-941",
+      "review": {
+        "by": "Evgeniy Naydanov (enaydanov)",
+        "url": "https://github.com/scylladb/scylla-dtest/pull/7931#pullrequestreview-6101861215",
+        "date": "2026-11-29",
+        "pr": 7931,
+        "verdict": "remove"
+      }
     }
   }
 }
