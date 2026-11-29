@@ -166,7 +166,7 @@
       }
     },
     "TestMaterializedViews::test_add_dc_during_mv_update": {
-      "description": "Same as test_add_dc_during_mv_insert but prefills 4000 rows and, in parallel with bootstrapping 2 dc2 nodes, performs 200 single-row updates (1/s, after 5s delay) of the view-filter column for random rows matching the filter (value moves out of the view). Then compares base vs filtered view from dc2 nodes at CL=ALL.",
+      "description": "4 nodes in dc1, keyspace RF=3 (NTS replication_factor:3 -> {'dc1':3}), TableManager table + filtered MV (WHERE last int col = 53). Prefills 4000 rows and checks base vs view at QUORUM, then in parallel bootstraps 2 nodes into a new dc2 and performs 200 single-row updates (1/s, after 5s delay) of the view-filter column for random rows matching the filter (value moves out of the view). Finally, from each dc2 node, compares base vs filtered view (grouped) at CL=ALL.",
       "origin": {
         "sha": "04017523a8",
         "date": "2018-01-21",
@@ -182,14 +182,15 @@
         "4d7f5f8a04": "more_inserts 4000 -> 300000 (unused for update path)",
         "9447209584": "start_prefill=4000 / more_inserts params",
         "04017523a8": "origin",
-        "c796bda7": "file-level: session_timeout x3 in debug mode"
+        "c796bda7": "file-level: session_timeout x3 in debug mode",
+        "74603d43ef": "file-level: removed sibling test_add_dc_during_mv_insert; no behavior change here, but the helper's 'insert' branch is now dead"
       },
-      "relevance": "Same hollow add-DC as the insert variant: keyspace {'dc1':3} never altered, dc2 nodes own no data. Runtime ~226s, of which ~200s is the time.sleep(1) per update in _multiple_int_updates (200 updates total). 37/37 passed.",
+      "relevance": "MV updates during node bootstrap are live behavior. But the 'add DC' is hollow: _add_dc_during_mv_change never ALTERs the keyspace to include dc2 nor rebuilds, so dc2 nodes own no replicas; the final CL=ALL check from dc2 only uses them as coordinators reading dc1 replicas. Runtime ~226s, of which ~200s is the time.sleep(1) per update in _multiple_int_updates (200 updates total). 95/95 passed.",
       "duplicates": [
         {
           "path": "materialized_views_test.py::TestMaterializedViews::test_add_node_during_base_table_update[3]",
           "coverage": "full",
-          "note": "updates of view-key column during a real bootstrap (replica-owning node), base vs view compared at QUORUM; ~17s. Only the rf=3 case: rf=1 is skipped while scylladb#26981/#26984 are open; the removed test used RF=3."
+          "note": "updates of view-key column during a real bootstrap (replica-owning node), base vs view compared at QUORUM; ~17s. Only the rf=3 case: rf=1 is skipped while scylladb#26981/#26984 are open; this test uses RF=3."
         },
         {
           "path": "test/cluster/mv/test_mv_topology_change.py::test_mv_write_during_migration",
@@ -198,7 +199,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Slow (~226s, mostly sleep) + redundant: the 'DC add' never touches the keyspace replication (no ALTER/rebuild in _add_dc_during_mv_change, materialized_views_test.py:533-592), so it reduces to 200 MV updates while non-replica nodes join, a weaker version of test_add_node_during_base_table_update. Bug: dc2 'validation' reads dc1 replicas only. Note: `more_inserts=300000` doesn't drive the update count (fixed 200), it only sizes fetch_size (materialized_views_test.py:534); docstring says 'during MV inserts'.",
+      "reason": "Slow (~226s, mostly sleep) + redundant: the 'DC add' never touches the keyspace replication (no ALTER/rebuild in _add_dc_during_mv_change, materialized_views_test.py:533-592), so it reduces to 200 MV updates while non-replica nodes join, a weaker version of test_add_node_during_base_table_update. Bug: dc2 'validation' reads dc1 replicas only. Note: `more_inserts=300000` doesn't drive the update count (fixed 200), it only sizes fetch_size (materialized_views_test.py:534); docstring says 'during MV inserts'; the 'insert' branch of _add_dc_during_mv_change is dead since test_add_dc_during_mv_insert was removed (74603d43ef).",
       "issues": [
         {
           "kind": "bug",
@@ -223,6 +224,12 @@
           "tag": "slow",
           "ref": "",
           "text": "~200s of fixed time.sleep(1) per update in _multiple_int_updates"
+        },
+        {
+          "kind": "note",
+          "tag": "dead-code",
+          "ref": "materialized_views_test.py:568-570",
+          "text": "change == 'insert' branch (add_mv_records path) unreachable: this is the helper's only caller, passing 'update'"
         }
       ],
       "jira": "DTEST-771"
@@ -3707,7 +3714,7 @@
       "issues": []
     }
   },
-  "analyzed_at": "2026-11-23",
+  "analyzed_at": "2026-11-29",
   "scylla_rev": "99110b3c18",
   "dtest_rev": "a5673fb89fba0fc89af32eb2e7b844d92fe2298f"
 }
