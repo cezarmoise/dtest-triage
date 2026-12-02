@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Close Jira issues whose tests are gone or no longer RED, then parents once all their sub-tasks are done.
 
-usage: jira_sync.py [--apply] [--note TEXT] [KEY ...]
-  dry run without --apply; KEYs: only those issues, no parents; --note (needs KEYs): appended to the comment
+usage: jira_sync.py [--apply] [--note TEXT] [--wont-fix] [KEY ...]
+  dry run without --apply; KEYs: only those issues, no parents; --note (needs KEYs): appended to the comment;
+  --wont-fix (needs KEYs and --note): close them Won't Fix with the note as comment, whatever the analysis says
+  (a removal PR agent kept the test for a gap before the analysis knows)
 
 Per `jira` key (all tests carrying it): all DELETED → Done; all GREEN, DELETED or `kept` → Won't Fix (the test stays;
 a dev review that said keep makes it GREEN; `kept` = dropped from our removal PR, also when YELLOW); other YELLOW keeps the issue open (still needs an opinion); parent with all sub-tasks done → Done. Output: `<key> CLOSE <status>: <why>`, `<key> SKIP <why>` for keys
@@ -21,11 +23,14 @@ DTEST = "https://github.com/scylladb/scylla-dtest"
 ap = argparse.ArgumentParser(usage=__doc__.split("usage: ")[1].split("\n\n")[0])
 ap.add_argument("--apply", action="store_true")
 ap.add_argument("--note")
+ap.add_argument("--wont-fix", action="store_true")
 ap.add_argument("keys", nargs="*")
 args = ap.parse_args()
 apply, only, note = args.apply, set(args.keys), args.note
 if note and not only:
     ap.error("--note needs KEYs")
+if args.wont_fix and not note:
+    ap.error("--wont-fix needs KEYs and --note")
 
 
 def jira(method, path, body=None):
@@ -59,7 +64,7 @@ def done(f):
 
 
 def close(key, why, status="Done"):
-    why += f"\n\n{note}" if note else ""
+    why = "\n\n".join(filter(None, [why, note]))
     print(f"{key} CLOSE {status}: {why}")
     if apply:
         transitions = jira("GET", f"issue/{key}/transitions")["transitions"]
@@ -68,6 +73,17 @@ def close(key, why, status="Done"):
         jira("POST", f"issue/{key}/comment", {"body": f"dtest triage: {why}"})
         jira("POST", f"issue/{key}/transitions", {"transition": {"id": tid}})
 
+
+if args.wont_fix:
+    issues = fetch(only)
+    if only - issues.keys():
+        sys.exit(f"not found: {' '.join(sorted(only - issues.keys()))}")
+    for key in sorted(only):
+        if done(issues[key]):
+            print(f"{key} SKIP already {issues[key]['status']['name']}")
+        else:
+            close(key, "", "Won't Fix")
+    sys.exit()
 
 tests = defaultdict(list)  # jira key → [(module::test, analysis entry)]
 for f in sorted((ROOT / "analysis").glob("*.json")):

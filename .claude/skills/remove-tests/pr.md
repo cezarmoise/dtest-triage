@@ -59,13 +59,28 @@ has binary files).
        `--base $(git merge-base HEAD upstream/next)`, `--deep --full` (auto depth picks lite; `--deep` alone reused
        an earlier lite result), `--async --json`; poll `qodo review status <id> --json` (exit 2 = working) in a
        background command. Every finding: check it in the sources; real → fix as below (a removed test that is
-       not really covered → ask the user; dropped → report it in step 6); an accepted trade-off → it goes in the body's
-       gaps. Fixed something → run it again (incremental). Don't record dismissals in Qodo without the user.
+       not really covered → step 2a); an accepted trade-off → it goes in the body's gaps. Fixed something → run
+       it again (incremental). Don't record dismissals in Qodo without the user.
        Don't run the CodeRabbit CLI: on deletion-only diffs it reviews nothing ("No fresh detailed file review").
      Wrong or unsupported claim → fix it: code → `git commit --fixup=<sha>`; message → `git commit --allow-empty -F <file>`, file =
      `amend! <old subject>`, blank line, new message (`-F` can't go with `--fixup`); then
-     `GIT_SEQUENCE_EDITOR=true git rebase -q -i --autosquash $(git merge-base HEAD upstream/next)`. The removal
-     itself doesn't hold (no real coverage, CI needs it) → stop and ask the user before pushing.
+     `GIT_SEQUENCE_EDITOR=true git rebase -q -i --autosquash $(git merge-base HEAD upstream/next)`. No real
+     coverage → step 2a. CI needs the test → stop and ask the user before pushing.
+2a. Gap: removing the test leaves something untested: the cited duplicates miss its main scenario or assertion (check
+   in the sources what only it checks). A smaller difference isn't a gap: it goes in the body's gaps. Unsure → ask
+   the user. A gap → keep the test, without asking:
+   - drop its commit as in `/home/cezar/github/dtest-triage/.claude/skills/removal-prs/review.md` step 3b (rebase
+     `--onto`, restore helpers later commits removed, fix their messages), then step 2's checks on the remaining
+     tests. None left → don't push or open a PR (steps 3-5); go on with Jira and the report.
+   - PR already open: `git push --force-with-lease origin <branch>`; body: the test out of the table, counts, gaps,
+     helpers and `Closes:`, a `### Kept` section: per test, one line with the gap.
+   - Jira, once the PR number is known (no PR: name the branch): its key is on the handoff's `Closes:` line and every
+     handoff test with that key was kept → `J=/home/cezar/github/dtest-triage/scripts/jira_sync.py`;
+     `python3 $J --wont-fix --note "Kept in scylla-dtest#<n>: removing <module>::<Class>::<test> would leave a gap:
+     <gap>" <key>` (dry run: `<key> CLOSE Won't Fix`), then the same with `--apply`. Blocked by permissions → ask
+     the user in the pane to run it with `!`. Other keys (shared with tests still removed or outside the PR) stay
+     open: `/weekly` closes them once the analysis is updated. Either way, the key leaves the body's `Closes:`.
+   - Report it (step 6, `kept` with `gap`).
 3. `git push -u origin <branch>` (origin = cezarmoise fork; never a bare `git push`).
 4. PR body file (Markdown):
    - 1-2 sentences: what is removed and why; "One commit per test; each message names the covering test with a
@@ -73,7 +88,7 @@ has binary files).
    - Table `| dtest | covered by |` (or `| dtest | why |`), tests as `<file stem>::<test>`.
    - Gaps worth a look: what the duplicates don't check, from notes/reasons. Only real ones.
    - Removed helpers and dead-but-kept code.
-   - One `Closes: <key>` line per key of the handoff's Closes.
+   - One `Closes: <key>` line per key of the handoff's Closes, except keys of kept tests.
    - Sections of `.github/pull_request_template.md`. Testing: tick only what ran: pre-commit ruff, `collect-diff`
      (N tests / M items gone, nothing else); "No Jenkins run" unticked. Pre-checks: backport label ticked
      (`backport/none`: test removals aren't backported), no debug code ticked, `test/tablets` / `test/no-tablets` not needed.
@@ -85,18 +100,21 @@ has binary files).
    retrying. Title like `alternator_tests: remove tests covered by test/alternator` or
    `manager tests: remove tests covered by scylla-manager integration tests`.
 5. `gh pr view <n> -R scylladb/scylla-dtest --json commits,reviewRequests,labels` matches (a bot may add others,
-   e.g. `P3`: fine); reply with the PR URL and one line per test. Leave the worktree in place.
+   e.g. `P3`: fine); Jira of tests kept for a gap (step 2a); reply with the PR URL and one line per test. Leave the
+   worktree in place.
 6. Report back to the triage whatever the material got wrong, so the analysis gets fixed (it would select the
    same test again). Also later in this session, whenever the PR changes (user requests, reviews). Report
    `/home/cezar/.cache/claude/dtest-triage-inbox/<branch>.json` (`mkdir -p`; rewrite it with every item, old and
    new), format in `R`'s docstring (`feedback`); `R feedback <file>` prints `OK`. One item per fact:
-   - `kept`: a handoff test you didn't remove (why, evidence);
+   - `kept`: a handoff test you didn't remove (why, evidence). Kept for a gap (step 2a): `"gap": true`, text = the gap
+     (what only this test checks), that its commit was dropped, and the Jira key closed Won't Fix or left open (why);
    - `dup`: a cited duplicate that doesn't cover it (`coverage: none`/`partial`), or a better one you cited;
    - `claim`: a wrong fact in reason/issues (scylladb#6022 is about decommission, not removenode);
    - `issue`: a bug/note found in the test that the material lacks;
    - `followup`: work left (a helper dead once a sibling PR merges).
    Evidence = permalinks, shas, issue links. Wording fixes of your own messages aren't items. Nothing → no report.
-   Then send it: `herdr agent prompt <handoff Report to> "Triage report from <branch> (PR #<n>): read <file> and
-   apply it: follow /home/cezar/github/dtest-triage/.claude/skills/remove-tests/feedback.md."` (no `--wait`).
+   Then send it: `herdr agent prompt <handoff Report to> "Triage report from <branch> (PR #<n> | no PR): <what you
+   did, one line per kept test: commit dropped, Jira key closed or left open>. Read <file> and apply it: follow
+   /home/cezar/github/dtest-triage/.claude/skills/remove-tests/feedback.md."` (no `--wait`).
    `agent_blocked` → `herdr agent wait <pane> --until idle --until working --timeout 600000`, retry once. No
    `Report to`, or it fails → say so in the reply: the file waits in the inbox for `/weekly`.

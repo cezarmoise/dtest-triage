@@ -47,7 +47,8 @@ prs: `#<n>  <reviewDecision>  new=<k>  dev=<d>  recorded=<r>/<t>  <branch>  work
   branch still has a worktree, a local branch or an origin branch.
 feedback FILE...: validate a PR agent's report for the triage (pr.md "Report back"). JSON:
   {"branch", "pr": int|null, "items": [{"test": TEST, "action", "text", "evidence": [url|sha|file:line, ...], ...}]}
-  action: kept      test dropped from the PR (text = why it isn't covered / must stay)
+  action: kept      test dropped from the PR (text = why it isn't covered / must stay); "gap": true = kept because
+                    removing it leaves a gap (text = the gap; its Jira issue already closed Won't Fix or left open)
           dup       "dup": {"path", "coverage": full|partial|none, "note"}: correct or add a duplicate (none =
                     the cited test doesn't cover it)
           claim     text = the correct fact for a wrong statement in reason/issues/description
@@ -737,6 +738,8 @@ def cmd_feedback(a):
                     errs.append(f"{w}: test {t!r} not in analysis")
             if not x.get("text") or not isinstance(x.get("evidence"), list) or not x["evidence"]:
                 errs.append(f"{w}: needs text and a non-empty evidence list")
+            if "gap" in x and not (act == "kept" and isinstance(x["gap"], bool)):
+                errs.append(f"{w}: gap (bool) only on kept")
             dup, iss = x.get("dup") or {}, x.get("issue") or {}
             if act == "dup" and not (dup.get("path") and dup.get("coverage") in ("full", "partial", "none")):
                 errs.append(f"{w}: dup needs path and coverage full|partial|none")
