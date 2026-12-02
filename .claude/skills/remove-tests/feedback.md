@@ -10,14 +10,22 @@ writing (the agent can be wrong too). Wrong item → skip it, say why in the rep
    same branch → apply only the items it lacks (reports are rewritten whole).
 2. Per item, edit the test's entry in `analysis/<module>.json` (`<Class>::<test>`), rubric and tags as in
    `.claude/skills/analyze/prompt.md` steps 5-7:
-   - `kept`: the test stays in dtest. Its duplicate → `partial` (note = the gap) or dropped; decision per the
-     rubric (usually YELLOW); `reason` starts `Kept in scylla-dtest#<pr>: <why>.` `jira` stays.
+   - `kept`: the test stays in dtest. Set `"kept": {"pr": <pr>}`; its duplicate → `partial` (note = the gap) or
+     dropped; `reason` starts `Kept in scylla-dtest#<pr>: <why>.`; decision YELLOW for now (step 3 re-decides).
+     `jira` stays. Exception: a copy that stays only because its base class's test stays (inherited) and is still
+     fully covered by it: no `kept`, decision per the rubric, say so in the reply.
    - `dup`: replace/add that duplicate (`none` → drop it). No `full` duplicate left → decision per the rubric.
    - `claim`: fix the statement in `reason`/`issues`/`description`.
    - `issue`: add it to `issues`, and its `Bug:`/`Note:` mention to `reason`.
    - `followup`: nothing to edit; goes in the reply.
    An entry with `review` (dev verdict): its decision is final, fix only the text.
-3. `python3 scripts/check_analysis.py <modules>`; `git commit -m "analysis: report <branch>" analysis/`; push (CLAUDE.md
+3. Re-analyze the `kept` tests: one general-purpose subagent per module (wait for it): `Read
+   /home/cezar/github/dtest-triage/.claude/skills/analyze/prompt.md and follow its "Update mode" for {MODULE} =
+   <module> with these trigger lines: <module> <Class::test> KEPT #<pr>` (one line per kept test).
+4. `python3 scripts/check_analysis.py <modules>`; `git commit -m "analysis: report <branch>" analysis/`; push (CLAUDE.md
    commit rule). Then `mkdir -p …/inbox/done && mv <file> …/inbox/done/<branch>.json`.
-4. Reply: per item what changed (decision changes first: RED → YELLOW keeps the Jira issue open), skipped items
-   and why, `followup` items for the user.
+5. Jira of `kept` tests: `python3 scripts/jira_sync.py <keys>` (dry run, after the push) prints `<key> CLOSE Won't
+   Fix` with the reason as the comment (SKIP = the key also has a RED test: leave it, report). Hand the user `!
+   python3 scripts/jira_sync.py --apply <keys>` (auto mode blocks Jira writes); /weekly closes leftovers.
+6. Reply: per item what changed (decision changes first: RED → GREEN/YELLOW, its Jira issue → Won't Fix), skipped
+   items and why, `followup` items for the user.

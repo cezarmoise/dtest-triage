@@ -4,6 +4,7 @@
 usage: check_analysis.py MODULE ...
 
 Also: a test cited as a `full` dtest duplicate of a test whose `review` accepted its removal can't be RED.
+`kept` (test dropped from our removal PR): not RED; like `jira`, a committed one can't be dropped.
 """
 import json
 import re
@@ -53,6 +54,8 @@ for mod in sys.argv[1:]:
         old = {}
     problems += [f"{k}: jira {a['jira']} dropped" for k, a in old.items()
                  if a.get("jira") and not analysis.get(k, {}).get("jira")]
+    problems += [f"{k}: kept {a['kept']} dropped or changed" for k, a in old.items()
+                 if a.get("kept") and analysis.get(k, {}).get("kept") != a["kept"]]
     problems += [f"{k}: review {a['review']['url']} dropped or changed" for k, a in old.items()  # dev verdicts are final
                  if a.get("review") and {f: analysis.get(k, {}).get("review", {}).get(f) for f in REVIEW_FINAL}
                  != {f: a["review"][f] for f in REVIEW_FINAL}]
@@ -78,6 +81,11 @@ for mod in sys.argv[1:]:
             problems.append(f"{k}: deleting commit {d['sha'][:10]} not in commits (delta.py --apply adds it)")
         if "jira" in a and not re.fullmatch(r"[A-Z][A-Z0-9]+-\d+", str(a["jira"])):
             problems.append(f"{k}: bad jira {a['jira']!r}")
+        if "kept" in a and (not isinstance(a["kept"], dict) or a["kept"].keys() != {"pr"}
+                            or not isinstance(a["kept"]["pr"], int)):
+            problems.append(f"{k}: bad kept {a['kept']!r}")
+        elif a.get("kept") and a.get("decision") == "RED":
+            problems.append(f"{k}: kept in #{a['kept']['pr']} but RED: GREEN or YELLOW")
         issues = a.get("issues", [])
         problems += [f"{k}: bad issue {i}" for i in issues
                      if i.get("tag") not in TAGS.get(i.get("kind"), ()) or not i.get("text")]

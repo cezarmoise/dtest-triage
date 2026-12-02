@@ -4,8 +4,8 @@
 usage: jira_sync.py [--apply] [--note TEXT] [KEY ...]
   dry run without --apply; KEYs: only those issues, no parents; --note (needs KEYs): appended to the comment
 
-Per `jira` key (all tests carrying it): all DELETED → Done; all GREEN or DELETED → Won't Fix (the test stays; a dev
-review that said keep makes it GREEN); YELLOW keeps the issue open (still needs an opinion); parent with all sub-tasks done → Done. Output: `<key> CLOSE <status>: <why>`, `<key> SKIP <why>` for keys
+Per `jira` key (all tests carrying it): all DELETED → Done; all GREEN, DELETED or `kept` → Won't Fix (the test stays;
+a dev review that said keep makes it GREEN; `kept` = dropped from our removal PR, also when YELLOW); other YELLOW keeps the issue open (still needs an opinion); parent with all sub-tasks done → Done. Output: `<key> CLOSE <status>: <why>`, `<key> SKIP <why>` for keys
 with a changed test that stay open. REST via `curl -n` (Python's netrc needs 0600).
 """
 import argparse
@@ -89,7 +89,7 @@ for key, ts in sorted(tests.items()):
                     for t, a in ts if a["decision"] != "RED")
     if all(a["decision"] == "DELETED" for _, a in ts):
         close(key, why)
-    elif all(a["decision"] in ("GREEN", "DELETED") for _, a in ts):
+    elif all(a["decision"] in ("GREEN", "DELETED") or a.get("kept") for _, a in ts):
         close(key, why, "Won't Fix")
     elif any(a["decision"] != "RED" for _, a in ts):
         print(f"{key} SKIP still on {', '.join(t for t, a in ts if a['decision'] != 'DELETED')}")

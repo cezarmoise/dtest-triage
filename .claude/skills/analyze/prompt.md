@@ -101,8 +101,11 @@ entries were checked at.
   The `open-issue` note must not stay: retag it (`stale-mark`, `stale-comment`, `dead-code`, ...) or drop it.
 - PORTED: read the scylla commit (`git -C ~/github/scylladb show <sha>`); update `duplicates`. Key `*`: the commit
   names the module but no test; check whether it covers any of the module's tests, update only those.
+- KEPT (detail `#<pr>`, from a removal PR report, not `delta.py`): the test was dropped from that removal PR because
+  it isn't covered or must stay (`reason` says why). Verify that and re-decide GREEN vs YELLOW per the rubric (a
+  `bug` → YELLOW); never RED. `reason` keeps its `Kept in scylla-dtest#<pr>:` start.
 Then redo steps 4-7 as needed: drop fixed issues, add new ones, re-decide (a fixed `bug` with nothing else holding
 it back → GREEN), except entries with `review` (never re-decided). Keep the other fields unless the change makes them
-wrong; `jira` and `review` always stay as is.
+wrong; `jira`, `review` and `kept` always stay as is; an entry with `kept` is never RED.
 Set `analyzed_at` to today.
 Reply: table of test, old → new decision, what changed (or "no change").

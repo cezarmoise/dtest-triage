@@ -104,7 +104,8 @@ stops at big refactors (e.g. "port to pytest") → analysis finds real origin fr
    "deleted": {"sha", "date", "pr": int | null, "prev": "GREEN|YELLOW|RED"},  // only if DELETED (delta.py)
    "jira": "DTEST-123",                        // optional: the test's Jira issue (see "Jira format"); analyses keep it
    "review": {"by": "<Name> (<login>)", "url", "date", "pr": int,   // optional: dev verdict on a removal PR,
-              "verdict": "keep|remove"}}}}     //   final: decision GREEN|RED (or DELETED), never re-decided
+              "verdict": "keep|remove"},       //   final: decision GREEN|RED (or DELETED), never re-decided
+   "kept": {"pr": int}}}}                      // optional: dropped from our removal PR #pr: never RED
 ```
 Tests may be in analysis but not in data: DELETED, or no non-skipped runs in the Jenkins window.
 `duplicates.path` is usually `<repo path>::<test>` (scylla `test/...` or a dtest file), sometimes free text
@@ -117,6 +118,9 @@ drop it, and `check_analysis.py` fails if a key committed at `HEAD` is dropped. 
 `reason` then starts with `Per <Name> (<login>) <url>: <summary of the comment>.` A dtest test named as a `full`
 duplicate of a `remove`-reviewed test can't be RED (`check_analysis.py`): `/removal-prs` makes it YELLOW
 (`Per … : it covers <tests> (removed in #<n>) …`).
+`kept`: set only when applying a PR agent's `kept` report item (remove-tests `feedback.md`): the test was dropped from
+removal PR `pr`; re-analyzed GREEN vs YELLOW (prompt.md Update mode `KEPT`); its Jira issue → Won't Fix.
+`check_analysis.py` fails if it's RED or a committed `kept` is dropped.
 
 ## Dashboard (what it needs to work)
 
@@ -210,8 +214,8 @@ Review group: <group> (<team>), reviewers: <names>
 - Grouped issue: first a table `| Test | Decision | Bugs | Notes | Pass | Avg |`, then per test `### <Class>::<test>`
   with the header lines and `####` sections above.
 - A test that already has `jira`: don't open another issue unless the user says so (then replace the key).
-- `/weekly` runs `scripts/jira_sync.py`: DELETED test → Done; all tests GREEN or DELETED (a dev review keep →
-  GREEN) → Won't Fix (comment = new decision + reason); YELLOW stays open; parent → Done once all its sub-tasks are done. A test that turns RED again keeps its closed key.
+- `/weekly` runs `scripts/jira_sync.py`: DELETED test → Done; all tests GREEN, DELETED or `kept` (a dev review keep →
+  GREEN) → Won't Fix (comment = new decision + reason); other YELLOW stays open; parent → Done once all its sub-tasks are done. A test that turns RED again keeps its closed key.
 - After creating: set `"jira": "<key>"` on every test the issue covers in `analysis/<module>.json`, run
   `scripts/check_analysis.py <module>`, commit `git commit -m "jira: <keys>" analysis/`, push. The dashboard shows it
   after **Reload data**.
