@@ -1,8 +1,8 @@
 {
   "file": "manager_restore_tests.py",
-  "analyzed_at": "2026-11-16",
-  "scylla_rev": "99110b3c18",
-  "dtest_rev": "1402695bebea540e07509035859183f35a45d70e",
+  "analyzed_at": "2026-12-02",
+  "scylla_rev": "ece1fd6b73",
+  "dtest_rev": "b8dd8b50bd0e260329b96e2c7acf4464545f2d6d",
   "tests": {
     "TestRestoreWithEaR::test_basic_restore_with_kms_rotate_key": {
       "description": "2-node cluster with a KMS-encrypted table ks.cf1 (local-kms docker, KmsKeyProviderFactory); inserts 20 rows, runs a Scylla Manager backup to s3/gcs (versitygw/fake-gcs), then rotates the KMS master key (create new key, repoint alias), rolling-restarts, runs `nodetool upgradesstables -a` (re-encrypt live sstables with the new key), and restores the old backup (sstables encrypted under the old key) via `sctool restore --restore-tables`. Asserts restore task reaches DONE and rows k1..k20 are readable. Guards that Manager restore (rclone/native load&stream) can load sstables encrypted with a rotated-out KMS key. Parametrized s3/gcs x rclone/native.",
@@ -702,7 +702,7 @@
       ]
     },
     "TestScyllaMgmtRestore::test_restore_after_replacing_column": {
-      "description": "2-node RF-2 cluster; ks.cf1 (key, c1 text, c2 text) k1..k20 backed up, TRUNCATEd (manager_restore_tests.py:47), then `DROP c2` + `ADD c2 int` (type changed) before restoring sstables whose c2 cells are text written before the drop. Asserts restore DONE, key and c1 lists equal the inserted ones exactly (_compare_single_column :108-120) and c2 is null in every row (_validate_all_column_values_none :122-131; rows guaranteed by the prior compares). Guards that pre-drop cells are masked by the drop timestamp (sstables/mx/reader.cc:393) before the text-vs-int schema-mismatch check (:396) would reject them.",
+      "description": "2-node RF-2 cluster; ks.cf1 (key, c1 text, c2 text) k1..k20 backed up, TRUNCATEd (manager_restore_tests.py:47), then `DROP c2` + `ADD c2 blob` before restoring sstables whose c2 cells are text written before the drop. Asserts restore DONE, key and c1 lists equal the inserted ones exactly (_compare_single_column :108-120) and c2 is null in every row (_validate_all_column_values_none :122-131; rows guaranteed by the prior compares). Guards that pre-drop cells are masked by the drop timestamp (sstables/mx/reader.cc:392); since 778e6561c6 the re-added type (blob) is value-compatible with text, so a masking failure shows as non-null c2, not as a schema-mismatch error.",
       "origin": {
         "sha": "4c1a2b55770a8cf5af4ae07a34682b77c7c90ecc",
         "date": "2023-01-31",
@@ -710,6 +710,7 @@
         "summary": "Shlomi Balalis: new manager_restore_tests.py with the first Manager 3.1 restore-task tests (PR 'Testing the new backup restore task', merged 2023-03-05)."
       },
       "commits": {
+        "778e6561c6f6e2f52877558c71c7d5af1747c0af": "Re-added c2 type int -> blob (still differs from text but compatible), ahead of scylladb/scylladb#32366 refusing incompatible re-adds.",
         "6f075a3194a5b88f6b3e2c24f51c2268380001f5": "Base class gets s3/gcs x rclone/native autouse params; backup/restore location f's3:...' -> f'{self.backend}:...' in helpers.",
         "056f5dc7a8bcd61ebd14d1ffb892d5245d7c2c4e": "formatting (ruff: unused node2 -> _node2)",
         "91436e8eb00e0d297459c58d77f2a4d998d2d4d2": "RF-rack validity: 2-rack topology via generate_cluster_topology_based_rf(nodes=2, rf=2).",
@@ -721,12 +722,12 @@
         "9c6097d1aff709737ce64fe481a10a73c37cfd60": "Removed node1/node2 nodetool repair after restore (Manager 3.2 repairs restored tables).",
         "4c1a2b55770a8cf5af4ae07a34682b77c7c90ecc": "origin: test added."
       },
-      "relevance": "Live: Scylla allows re-adding a dropped column with another type (only counters refused, cql3/statements/alter_table_statement.cc:191-193); the reader skips cells with timestamp <= dropped_at before check_schema_mismatch (sstables/mx/reader.cc:393-396; mismatch flag set in sstable_mutation_reader.cc:140-145). Manager does no schema check (scylla-manager@9ef99661c).",
+      "relevance": "Live: Scylla allows re-adding a dropped column (only counters refused, cql3/statements/alter_table_statement.cc:192-194; incompatible types to be refused by open scylladb/scylladb#32366); the reader skips cells with timestamp <= dropped_at (sstables/mx/reader.cc:392-393). With blob, the schema-mismatch check (sstable_mutation_reader.cc:143-145) can't fire: blob is value-compatible with any type (types/types.cc:3424), so the read path equals a same-type re-add. Manager does no schema check (scylla-manager@9ef99661c).",
       "duplicates": [
         {
           "path": "test/cluster/object_store/test_auto_snapshot_restore.py::test_auto_snapshot_restore_table_with_dropped_and_readded_column",
           "coverage": "partial",
-          "note": "Drop + re-add, restore via refresh / native restore API (streams like load&stream), pre-drop value must read null; re-added with the same type (text), no Manager."
+          "note": "Drop + re-add (same type, text), restore via refresh / native restore API (streams like load&stream), pre-drop value must read null; same reader path as the dtest's text -> blob (no mismatch check). Table dropped and recreated from schema.cql, single node, no Manager."
         },
         {
           "path": "manager_restore_tests.py::TestScyllaMgmtRestore::test_restore_after_removing_column",
@@ -739,14 +740,20 @@
           "note": "Drop + re-add (same type) at the source before backup, schema + tables restored; not a destination-side ALTER."
         }
       ],
-      "decision": "GREEN",
-      "reason": "Only test restoring sstables into a table whose column was dropped and re-added with a different type (scylla's test re-adds the same type); truncated first (:47), key/c1 compared exactly and c2 checked null. Note: stale comment on --method (:33).",
+      "decision": "YELLOW",
+      "reason": "Since 778e6561c6 c2 is re-added as blob, value-compatible with text, so it no longer exercises the type-mismatch path; the masking it checks is what scylla's test_auto_snapshot_restore_table_with_dropped_and_readded_column covers (refresh + native restore). Left: Manager-driven restore (rclone/native, s3/gcs) into a table altered on the destination after backup, RF-2. Note: stale comment on --method (:33). Note: assert message says the column was removed (:177).",
       "issues": [
         {
           "kind": "note",
           "tag": "stale-comment",
           "ref": "manager_restore_tests.py:33",
           "text": "Comment says restore has no --method, but run_restore_command passes --method (dtest_scylla_manager.py:1527) and sctool restore supports it."
+        },
+        {
+          "kind": "note",
+          "tag": "cosmetic",
+          "ref": "manager_restore_tests.py:177",
+          "text": "Assert message copied from test_restore_after_removing_column: says 'a column ... was removed', the column was replaced."
         }
       ]
     },
