@@ -68,16 +68,17 @@ has binary files).
      coverage → step 2a. CI needs the test → stop and ask the user before pushing.
 2a. Gap: removing the test leaves something untested: the cited duplicates miss its main scenario or assertion (check
    in the sources what only it checks). A smaller difference isn't a gap: it goes in the body's gaps. Unsure → ask
-   the user. A gap → keep the test, without asking:
+   the user. A gap → keep the test, without asking (a test with a dev verdict, `review` in the material: ask):
    - drop its commit as in `/home/cezar/github/dtest-triage/.claude/skills/removal-prs/review.md` step 3b (rebase
      `--onto`, restore helpers later commits removed, fix their messages), then step 2's checks on the remaining
      tests. None left → don't push or open a PR (steps 3-5); go on with Jira and the report.
    - PR already open: `git push --force-with-lease origin <branch>`; body: the test out of the table, counts, gaps,
      helpers and `Closes:`, a `### Kept` section: per test, one line with the gap.
    - Jira, once the PR number is known (no PR: name the branch): its key is on the handoff's `Closes:` line and every
-     handoff test with that key was kept → `J=/home/cezar/github/dtest-triage/scripts/jira_sync.py`;
-     `python3 $J --wont-fix --note "Kept in scylla-dtest#<n>: removing <module>::<Class>::<test> would leave a gap:
-     <gap>" <key>` (dry run: `<key> CLOSE Won't Fix`), then the same with `--apply`. Blocked by permissions → ask
+     handoff test with that key was kept → note file (Write tool, `<branch>.<key>.note` in your folder):
+     `Kept in scylla-dtest#<n>: removing <module>::<Class>::<test> would leave a gap: <gap>`; then
+     `python3 /home/cezar/github/dtest-triage/scripts/jira_sync.py --wont-fix --note "$(cat <note file>)" <key>`
+     (dry run: `<key> CLOSE Won't Fix`), then the same with `--apply`. Blocked by permissions → ask
      the user in the pane to run it with `!`. Other keys (shared with tests still removed or outside the PR) stay
      open: `/weekly` closes them once the analysis is updated. Either way, the key leaves the body's `Closes:`.
    - Report it (step 6, `kept` with `gap`).

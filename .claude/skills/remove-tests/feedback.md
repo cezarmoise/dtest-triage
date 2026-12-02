@@ -10,14 +10,15 @@ writing (the agent can be wrong too). Wrong item → skip it, say why in the rep
    same branch → apply only the items it lacks (reports are rewritten whole).
 2. Per item, edit the test's entry in `analysis/<module>.json` (`<Class>::<test>`), rubric and tags as in
    `.claude/skills/analyze/prompt.md` steps 5-7:
-   - `kept`: the test stays in dtest. Set `"kept": {"pr": <pr>}`; its duplicate → `partial` (note = the gap) or
+   - `kept` (no `gap`): the test stays in dtest. Set `"kept": {"pr": <pr>}`; its duplicate → `partial` (note = the gap) or
      dropped; `reason` starts `Kept in scylla-dtest#<pr>: <why>.`; decision YELLOW for now (step 3 re-decides).
      `jira` stays. Exception: a copy that stays only because its base class's test stays (inherited) and is still
      fully covered by it: no `kept`, decision per the rubric, say so in the reply.
-     With `"gap": true` (removing it would leave a gap; the agent dropped its commit): the same, but its cited `full`
-     duplicates → `partial` (note = the gap), `reason` = `Kept in scylla-dtest#<pr>: removing it would leave a gap:
-     <gap>.` (no PR: `pr` null, `Kept out of removal branch <branch>: …`) + the old reason's other facts, decision
-     YELLOW (final here: no step 3).
+   - `kept` with `"gap": true` (removing it would leave a gap; the agent dropped its commit): set
+     `"kept": {"pr": <pr>, "gap": true}` (no PR: `pr` null); its cited `full` duplicates → `partial` (note = the gap);
+     `reason` starts `Kept in scylla-dtest#<pr>: removing it would leave a gap: <gap>.` (no PR: `Kept out of removal
+     branch <branch>: …`), then the old reason's other facts; decision YELLOW (`check_analysis.py` enforces it; no
+     step 3). `jira` stays.
    - `dup`: replace/add that duplicate (`none` → drop it). No `full` duplicate left → decision per the rubric.
    - `claim`: fix the statement in `reason`/`issues`/`description`.
    - `issue`: add it to `issues`, and its `Bug:`/`Note:` mention to `reason`.

@@ -104,6 +104,7 @@ entries were checked at.
 - KEPT (detail `#<pr>`, from a removal PR report, not `delta.py`): the test was dropped from that removal PR because
   it isn't covered or must stay (`reason` says why). Verify that and re-decide GREEN vs YELLOW per the rubric (a
   `bug` → YELLOW); never RED. `reason` keeps its `Kept in scylla-dtest#<pr>:` start.
+  `kept.gap` (any mode): removing it would leave a gap (`reason` says which): always YELLOW.
 Then redo steps 4-7 as needed: drop fixed issues, add new ones, re-decide (a fixed `bug` with nothing else holding
 it back → GREEN), except entries with `review` (never re-decided). Keep the other fields unless the change makes them
 wrong; `jira`, `review` and `kept` always stay as is; an entry with `kept` is never RED.

@@ -105,7 +105,8 @@ stops at big refactors (e.g. "port to pytest") → analysis finds real origin fr
    "jira": "DTEST-123",                        // optional: the test's Jira issue (see "Jira format"); analyses keep it
    "review": {"by": "<Name> (<login>)", "url", "date", "pr": int,   // optional: dev verdict on a removal PR,
               "verdict": "keep|remove"},       //   final: decision GREEN|RED (or DELETED), never re-decided
-   "kept": {"pr": int | null}}}}               // optional: dropped from our removal PR #pr (null: none opened): never RED
+   "kept": {"pr": int | null, "gap": true}}}}  // optional: dropped from our removal PR #pr (null: none opened): never
+                                               //   RED; gap (optional): removing it leaves a gap → YELLOW
 ```
 Tests may be in analysis but not in data: DELETED, or no non-skipped runs in the Jenkins window.
 `duplicates.path` is usually `<repo path>::<test>` (scylla `test/...` or a dtest file), sometimes free text
@@ -121,7 +122,8 @@ duplicate of a `remove`-reviewed test can't be RED (`check_analysis.py`): `/remo
 `kept`: set only when applying a PR agent's `kept` report item (remove-tests `feedback.md`): the test was dropped from
 removal PR `pr`; re-analyzed GREEN vs YELLOW (prompt.md Update mode `KEPT`); its Jira issue → Won't Fix. Kept for a
 gap (the PR agent found removing it leaves something untested: drops the commit, closes the Jira issue Won't Fix with
-`jira_sync.py --wont-fix`, reports `"gap": true`): YELLOW, `reason` names the gap, no re-analysis.
+`jira_sync.py --wont-fix`, reports `"gap": true`): `kept.gap`, YELLOW (`check_analysis.py`), `reason` names the gap,
+no re-analysis.
 `check_analysis.py` fails if it's RED or a committed `kept` is dropped.
 
 ## Dashboard (what it needs to work)
