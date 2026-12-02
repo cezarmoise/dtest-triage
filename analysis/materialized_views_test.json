@@ -3250,27 +3250,45 @@
           "note": "same check (TRUNCATE base empties views) but memtable-only: cqlpy runs with --auto-snapshot 0 and never flushes"
         },
         {
+          "path": "test/cqlpy/cassandra_tests/view_pk_test.py::testCompoundPartitionKey",
+          "coverage": "partial",
+          "note": "TRUNCATE base, asserts 3 MVs empty; single node, memtable-only (--auto-snapshot 0, no flush)"
+        },
+        {
+          "path": "test/cluster/test_view_building_coordinator.py::test_truncate_while_building",
+          "coverage": "partial",
+          "note": "TRUNCATE base while view build is paused mid-range (tablets), then view == base; build race, not truncation of a built view's sstables"
+        },
+        {
           "path": "materialized_views_test.py::TestMaterializedViews::test_mv_consistency_after_truncate_and_insert",
           "coverage": "partial",
           "note": "multi-node RF=3, 5 views, TRUNCATE + empty check + repopulate; auto_snapshot: False, so no flushed data is truncated (its `cache` param is the pytest fixture, not a row-cache variant)"
         },
         {
+          "path": "materialized_views_test.py::TestMaterializedViews::test_truncate_base_during_mv_insert_test_with_auto_snapshot",
+          "coverage": "partial",
+          "note": "truncates base under cassandra-stress MV load with auto_snapshot on; only waits for view build, no data check"
+        },
+        {
           "path": "secondary_indexes_test.py::TestSecondaryIndexes::test_truncate_base",
           "coverage": "partial",
-          "note": "flushes then truncates a base with 2 indexes (view-backed); index views, not materialized views"
+          "note": "flushes then truncates a base with 2 indexes and checks system.truncated records per index view; index count queries go through the (empty) base, so they don't read the index view's data"
         }
       ],
-      "decision": "YELLOW",
-      "reason": "Kept in scylla-dtest#7944: no MV test checks that views are empty after truncating a base whose data is in sstables. This test flushes first; cqlpy test_truncate_base runs with --auto-snapshot 0, so TRUNCATE drops memtables without flushing, and test_mv_consistency_after_truncate_and_insert sets auto_snapshot: False (materialized_views_test.py:2621). Only secondary_indexes_test::test_truncate_base truncates flushed data, for index views. Note: assert_one on the view row only checks visibility, the cache-clearing claim is not verified separately.",
+      "decision": "GREEN",
+      "reason": "Kept in scylla-dtest#7944: no other test reads an MV after truncating a base whose data is in sstables. This test flushes first; cqlpy test_truncate_base and cassandra_tests view_pk_test::testCompoundPartitionKey run with --auto-snapshot 0 and never flush, test_mv_consistency_after_truncate_and_insert sets auto_snapshot: False (materialized_views_test.py:2621), and secondary_indexes_test::test_truncate_base flushes but checks index views only via system.truncated records (its index queries return 0 once the base is empty). Note: the cache-clearing claim is not verified separately.",
       "issues": [
         {
           "kind": "note",
           "tag": "limited-check",
-          "ref": "",
+          "ref": "materialized_views_test.py:1212",
           "text": "Cache-clearing claim not verified separately; only base/view counts 0 after TRUNCATE"
         }
       ],
-      "jira": "DTEST-787"
+      "jira": "DTEST-787",
+      "kept": {
+        "pr": 7944
+      }
     },
     "TestMaterializedViews::test_small_concurrent": {
       "description": "3 nodes RF=3 with PasswordAuthenticator/CassandraAuthorizer. TableManager table with 10 int columns and 10 views (one per column as view key). Prefills 2000 rows and checks base + each view have 2000 rows at QUORUM, then in parallel (each workload under its own role + service level) inserts 2000 more rows, runs two view-key update streams and 2000 view reads; eventually checks all 4000 rows in base and views and compares base vs each view grouped by view key column at QUORUM. Functional test of concurrent view-key updates/inserts across many views.",
@@ -3826,7 +3844,7 @@
       "issues": []
     }
   },
-  "analyzed_at": "2026-11-29",
+  "analyzed_at": "2026-12-02",
   "scylla_rev": "ece1fd6b73",
   "dtest_rev": "b8dd8b50bd0e260329b96e2c7acf4464545f2d6d"
 }
