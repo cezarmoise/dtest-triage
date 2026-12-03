@@ -94,10 +94,17 @@ has binary files).
      (N tests / M items gone, nothing else); "No Jenkins run" unticked. Pre-checks: backport label ticked
      (`backport/none`: test removals aren't backported), no debug code ticked, `test/tablets` / `test/no-tablets` not needed.
    Check the body like the messages (step 2): every claim, link and table row.
+   Devs from history: the handoff Reviewers are mostly team leads; add 1-2 devs who know the code (per feature or
+   test file, ≤ 4 in all). Candidates: authors of the covering tests (`git log --format='%h %an %ad' --date=short
+   -- <file>` at the latest upstream of `~/github/scylladb` / `~/github/scylla-manager`, read-only), of the feature
+   code those and the dtest test exercise, and of the dtest test's own commits (skip ports and mass refactors).
+   Rank by number and recency of commits; only people with a commit in that repo in the last 6 months
+   (`git log --since=6.months --author=<name> -1`). Login: `gh api repos/scylladb/<repo>/commits/<sha> --jq
+   .author.login`. Never: cezarmoise, pehala, jsmolar, yarongilor, bots, swasik (dropped from the reviewers).
    `gh pr create -R scylladb/scylla-dtest --base next --head cezarmoise:<branch> --title "<title>" --body-file <file>
-   --reviewer scylladb/dtest-maintainers[,<handoff Reviewers>] --assignee cezarmoise --label backport/none,area/test_efficiency`
-   (the team + the review group's devs from groups.json, nothing else; not a draft: the owner wants reviewers at
-   creation). Error (e.g. HTTP 504) → `gh pr list -R scylladb/scylla-dtest --head <branch> --state all` before
+   --reviewer scylladb/dtest-maintainers[,<handoff Reviewers>][,<devs from history>] --assignee cezarmoise --label
+   backport/none,area/test_efficiency` (the team, the review group's leads from groups.json and the devs from
+   history, nothing else; not a draft: the owner wants reviewers at creation). Error (e.g. HTTP 504) → `gh pr list -R scylladb/scylla-dtest --head <branch> --state all` before
    retrying. Title like `alternator_tests: remove tests covered by test/alternator` or
    `manager tests: remove tests covered by scylla-manager integration tests`.
 5. `gh pr view <n> -R scylladb/scylla-dtest --json commits,reviewRequests,labels` matches (a bot may add others,

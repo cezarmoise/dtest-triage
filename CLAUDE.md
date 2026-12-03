@@ -167,6 +167,8 @@ Confluence "Scylla components SMEs auto assignment"; `teams` = Atlassian team me
 → GitHub login (`scripts/groups.py` fails if a reviewer has none). Test → group:
 first `overrides` fnmatch on `<module>::<Class>::<test>`, else `modules[<module>]`. New module → add it there
 (`scripts/groups.py` fails otherwise).
+The reviewers are mostly team leads: removal PRs also request 1-2 active devs found in the git history of the
+tests and features (`remove-tests/pr.md` step 4).
 
 ## Jira format (issues for tests)
 
