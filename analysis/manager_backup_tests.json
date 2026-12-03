@@ -1,8 +1,8 @@
 {
   "file": "manager_backup_tests.py",
-  "analyzed_at": "2026-11-16",
-  "scylla_rev": "ece1fd6b73",
-  "dtest_rev": "b8dd8b50bd0e260329b96e2c7acf4464545f2d6d",
+  "analyzed_at": "2026-12-03",
+  "scylla_rev": "51c57e6755",
+  "dtest_rev": "af999d7c916803e5e2f7a1e4c1d401f60ab2b804",
   "tests": {
     "TestBackupWithEaR::test_basic_backup_with_encryption_at_rest": {
       "description": "2-node cluster with encryption-at-rest (param over key providers local/replicated/kmip/kms/kms_real), creates encrypted table ks.cf1, inserts 20 rows RF=2, runs a Scylla Manager backup to versitygw (s3) or fake-gcs (gcs) using --method native|rclone (20 combos). Then truncates tables, downloads the backed-up sstables into upload/ dirs and runs nodetool refresh, and asserts all rows are readable. Guards that encrypted sstables survive a manager backup round-trip and are still decryptable on reload; no specific scylla bug.",
@@ -1033,7 +1033,7 @@
       ]
     },
     "TestScyllaMgmtBackup::test_backup_task_progress": {
-      "description": "2-node 1-rack cluster; c-s writes 5000K rows (keyspace1.standard1 from c-s defaults, no replication option, STCS), Manager backup of all keyspaces (s3|gcs x native|rclone); once RUNNING (polled every 1s) asserts `sctool progress` shows a Progress value (!= 'N/A'), after DONE asserts it is '100%'. Then TRUNCATE, manual restore (download + nodetool refresh) and c-s read of all 5000K keys (ToolError on non-zero exit, scylla-ccm ccmlib/node.py:2181). Guards Manager's backup progress reporting.",
+      "description": "2-node 1-rack cluster; c-s writes 500K rows (keyspace1.standard1 from c-s defaults, no replication option, STCS), Manager backup of all keyspaces (s3|gcs x native|rclone); once RUNNING (polled every 1s) asserts `sctool progress` shows a Progress value (!= 'N/A'), after DONE asserts it is '100%'. Then TRUNCATE, manual restore (download + nodetool refresh) and c-s read of all 500K keys (ToolError on non-zero exit, scylla-ccm ccmlib/node.py:2181). Guards Manager's backup progress reporting.",
       "origin": {
         "sha": "05250d27b4aee56c7890060835e9b6cd8dc0cf91",
         "date": "2019-12-22",
@@ -1041,6 +1041,7 @@
         "summary": "Second batch of Manager backup tests: progress checks on a 20-row backup; load raised to c-s 5000K in b77fa0ac (#1272) so RUNNING can be observed."
       },
       "commits": {
+        "753fd78f5e": "c-s load 5000K rows/50 threads -> 500K/10 threads (write and verification read); backup still RUNNING for several seconds",
         "6f075a3194": "location uses the backend param (s3|gcs)",
         "056f5dc7a8": "formatting",
         "4d258d5712": "explicit 1-rack 2-node topology instead of node count (same layout)",
@@ -1056,7 +1057,7 @@
         "05250d27b4": "origin: added the test",
         "d78e11ed75": "file-level: added native|rclone --method param (class fixture) and object_storage_endpoints config for native upload"
       },
-      "relevance": "Exercises scylla code paths: snapshots via scylla REST (proxied by scylla-manager-agent), native method = scylla /storage_service/backup task uploading to object_storage_endpoints (s3 or gs type, db/config.cc:1825), rclone method = agent uploads from the snapshot dir; restore here is manual (boto/gcs client download into upload/ + nodetool refresh, tools/scylla-nodetool.cc:1732), then Manager deletes its snapshot. With native, Manager's uploaded bytes come from scylla's task manager progress_completed (scylla-manager@9ef99661c pkg/service/backup/worker_scylla_upload.go:145-158; scylla db/snapshot/backup_task.cc:48), so '100%' also depends on scylla's backup task progress. The data check is the c-s read of all 5000K keys after restore (relies on c-s failing on missing rows). ~496s avg, slowest test of the module.",
+      "relevance": "Exercises scylla code paths: snapshots via scylla REST (proxied by scylla-manager-agent), native method = scylla /storage_service/backup task uploading to object_storage_endpoints (s3 or gs type, db/config.cc:1825), rclone method = agent uploads from the snapshot dir; restore here is manual (boto/gcs client download into upload/ + nodetool refresh, tools/scylla-nodetool.cc:1732), then Manager deletes its snapshot. With native, Manager's uploaded bytes come from scylla's task manager progress_completed (scylla-manager@9ef99661c pkg/service/backup/worker_scylla_upload.go:145-158; scylla db/snapshot/backup_task.cc:48), so '100%' also depends on scylla's backup task progress. The data check is the c-s read of all 500K keys after restore (5000K until 753fd78f5e, #7820) (relies on c-s failing on missing rows). ~509s avg (Jenkins window, at 5000K rows), slowest test of the module before #7820.",
       "duplicates": [
         {
           "path": "test/cluster/object_store/test_backup.py::test_simple_backup",
@@ -1071,11 +1072,11 @@
         {
           "path": "manager_backup_tests.py::TestScyllaMgmtBackup::test_restart_node_during_backup",
           "coverage": "partial",
-          "note": "also c-s data backup + manual restore verified by c-s read (1000K rows)"
+          "note": "also c-s data backup + manual restore verified by c-s read (500K rows)"
         }
       ],
       "decision": "YELLOW",
-      "reason": "Unique part is Manager progress reporting; the final 100% is partly covered by scylla test_simple_backup (native task progress) and scylla-manager TestBackupResumeIntegration, the data part by other c-s backup dtests. Slowest test of the module (~496s). Note: mid-run check only requires a Progress line; stale #26570 comment.",
+      "reason": "Unique part is Manager progress reporting; the final 100% is partly covered by scylla test_simple_backup (native task progress) and scylla-manager TestBackupResumeIntegration, the data part by other c-s backup dtests. Slowest test of the module (~509s) before #7820 cut its load 10x. Note: mid-run check only requires a Progress line; stale #26570 comment.",
       "issues": [
         {
           "kind": "note",
@@ -1427,7 +1428,7 @@
       ]
     },
     "TestScyllaMgmtBackup::test_delete_all_backups": {
-      "description": "2-node cluster; three rounds of c-s write n=50K into keyspace1.standard1 (new key range each round), each followed by a run of the same Manager backup task of keyspace1 (--no-continue; s3|gcs x native|rclone; final status not checked). All three snapshot tags are then deleted with `sctool backup delete` (must succeed) and `sctool backup files --snapshot-tag` must list nothing for each. Guards that deleting every snapshot of a task leaves no backup files listed.",
+      "description": "2-node cluster; three rounds of c-s write n=10K into keyspace1.standard1 (new key range each round), each followed by a run of the same Manager backup task of keyspace1 (--no-continue; s3|gcs x native|rclone; final status not checked). All three snapshot tags are then deleted with `sctool backup delete` (must succeed) and `sctool backup files --snapshot-tag` must list nothing for each. Guards that deleting every snapshot of a task leaves no backup files listed.",
       "origin": {
         "sha": "4ef71b011743535bb494a7de0f8a7a0091241af6",
         "date": "2020-06-11",
@@ -1435,6 +1436,7 @@
         "summary": "Added the backup delete tests (nonexisting, twice, all) and the delete-run-and-restore template with its 3 wrappers (s3 only)."
       },
       "commits": {
+        "753fd78f5e": "c-s rounds 50K -> 10K rows each at 10 threads (any data in the backup is enough)",
         "6f075a3194": "backup location uses the backend param (s3|gcs)",
         "056f5dc7a8": "formatting",
         "4d258d5712": "explicit 1-DC/1-rack/2-node topology instead of a node count",
@@ -1445,7 +1447,7 @@
         "4ef71b0117": "origin: added the test",
         "d78e11ed75": "file-level: added native|rclone --method param (class fixture) and object_storage_endpoints config for native upload"
       },
-      "relevance": "Only Scylla Manager behavior for the asserted part: delete goes through Service.DeleteSnapshot -> purger.PurgeSnapshotTags (scylla-manager@9ef99661c pkg/service/backup/service.go:1251, purger.go:108), files removed via the agents' rclone, no scylla code; `backup files` (ListFiles, service.go:605) is built from manifests only, so the check proves the manifests are gone. Scylla is reached by the c-s writes and the backups (snapshots via scylla REST (proxied by scylla-manager-agent), native method = scylla /storage_service/backup task uploading to object_storage_endpoints, rclone method = agent upload from the snapshot dir), the same paths as test_backup_files_command_with_many_sstable_files (kept, GREEN). scylla-manager TestDeleteSnapshotIntegration deletes every snapshot and asserts the bucket is empty (manifests, schemas, SSTs, scylla manifests); CI runs it over s3/gcs/localstorage x native/rclone x tablets (.github/cfg/integration-test-cfg.yaml). Slowest test of the delete group (~160s x 4 params per job, 150K c-s rows).",
+      "relevance": "Only Scylla Manager behavior for the asserted part: delete goes through Service.DeleteSnapshot -> purger.PurgeSnapshotTags (scylla-manager@9ef99661c pkg/service/backup/service.go:1251, purger.go:108), files removed via the agents' rclone, no scylla code; `backup files` (ListFiles, service.go:605) is built from manifests only, so the check proves the manifests are gone. Scylla is reached by the c-s writes and the backups (snapshots via scylla REST (proxied by scylla-manager-agent), native method = scylla /storage_service/backup task uploading to object_storage_endpoints, rclone method = agent upload from the snapshot dir), the same paths as test_backup_files_command_with_many_sstable_files (kept, GREEN). scylla-manager TestDeleteSnapshotIntegration deletes every snapshot and asserts the bucket is empty (manifests, schemas, SSTs, scylla manifests); CI runs it over s3/gcs/localstorage x native/rclone x tablets (.github/cfg/integration-test-cfg.yaml). Slowest test of the delete group (~168s x 4 params per job in the Jenkins window, at 150K c-s rows; 30K since 753fd78f5e, #7820).",
       "duplicates": [
         {
           "path": "scylla-manager@9ef99661c pkg/service/backup/service_backup_integration_test.go::TestDeleteSnapshotIntegration",
@@ -2097,7 +2099,7 @@
       ]
     },
     "TestScyllaMgmtBackup::test_restart_node_during_backup": {
-      "description": "3-node RF=3 cluster (3 racks), c-s writes 1M rows (keyspace1, RF=3, CL=ALL); Manager backup of keyspace1 (s3|gcs x native|rclone); once the task is RUNNING node3 (scylla + agent) is stopped and started again and its agent reconfigured, and the same run must reach DONE within 600s; then the table is truncated, restored manually (download + nodetool refresh) and c-s reads the 1M rows. Guards Manager riding through a node restart within one backup run (agent-client retries) instead of failing the task (reworked for scylladb#22391 / scylla-manager#4223).",
+      "description": "3-node RF=3 cluster (3 racks), c-s writes 500K rows (keyspace1, RF=3, CL=ALL); Manager backup of keyspace1 (s3|gcs x native|rclone); once the task is RUNNING node3 (scylla + agent) is stopped and started again and its agent reconfigured, and the same run must reach DONE within 600s; then the table is truncated, restored manually (download + nodetool refresh) and c-s reads the 500K rows. Guards Manager riding through a node restart within one backup run (agent-client retries) instead of failing the task (reworked for scylladb#22391 / scylla-manager#4223).",
       "origin": {
         "sha": "4576884f2e14cefcbbbf8a388e6cb2cf3a159b53",
         "date": "2020-01-19",
@@ -2105,6 +2107,7 @@
         "summary": "Third batch of Manager backup tests: restart node3 during a backup of 20 rows and expect ERROR; skipped ('will return when minio bandwidth limiting is on', 8eb4042f) until 6b029b01a1 reworked it to expect DONE."
       },
       "commits": {
+        "753fd78f5e": "c-s load 1M -> 500K rows, 10 threads (write and verification read); restart still starts while the backup is initialising",
         "6f075a3194": "location uses the backend param (s3|gcs)",
         "056f5dc7a8": "formatting",
         "8df35098dd": "RF-rack-valid topology: generate_cluster_topology_based_rf(1 DC, 3 nodes, rf=3)",
@@ -2114,7 +2117,7 @@
         "4576884f2e": "origin: added the test (20 rows, expect ERROR after the restart)",
         "d78e11ed75": "file-level: added native|rclone --method param (class fixture) and object_storage_endpoints config for native upload"
       },
-      "relevance": "Exercises scylla code paths: snapshots via scylla REST (proxied by scylla-manager-agent), native method = scylla /storage_service/backup task uploading to object_storage_endpoints, rclone method = agent upload from the snapshot dir, a scylla node stop/start mid-run, manual restore (download into upload/ + nodetool refresh, tools/scylla-nodetool.cc:1732) and a c-s read. The scenario-specific part is Scylla Manager's: its agent client retries the calls to node3 until it is back, so the run finishes without a task retry. Unverified whether the stop lands mid-upload: a scylla shutdown during a native upload logs 'snapshots - Error uploading ... abort requested' (db/snapshot/backup_task.cc:75, scylladb#24642 open), which would fail the log check (this test has no ignore patterns), yet the [*-native] runs pass in every build but the infra builds 332/333; so node3 is likely stopped before or after its upload and scylla's native-abort path is probably not reached. scylla-manager has no test restarting a scylla node mid-backup: TestBackupResumeIntegration restarts only the agents or injects failures. ~313s x 4 params per job. Live in scylla and Manager.",
+      "relevance": "Exercises scylla code paths: snapshots via scylla REST (proxied by scylla-manager-agent), native method = scylla /storage_service/backup task uploading to object_storage_endpoints, rclone method = agent upload from the snapshot dir, a scylla node stop/start mid-run, manual restore (download into upload/ + nodetool refresh, tools/scylla-nodetool.cc:1732) and a c-s read. The scenario-specific part is Scylla Manager's: its agent client retries the calls to node3 until it is back, so the run finishes without a task retry. Unverified whether the stop lands mid-upload: a scylla shutdown during a native upload logs 'snapshots - Error uploading ... abort requested' (db/snapshot/backup_task.cc:75, scylladb#24642 open), which would fail the log check (this test has no ignore patterns), yet the [*-native] runs pass in every build but the infra builds 332/333; so node3 is likely stopped before or after its upload and scylla's native-abort path is probably not reached; 753fd78f5e (#7820) cut the load to 500K rows, its message saying the restart starts while the backup is initialising, i.e. before uploads. scylla-manager has no test restarting a scylla node mid-backup: TestBackupResumeIntegration restarts only the agents or injects failures. ~318s x 4 params per job (Jenkins window, at 1M rows). Live in scylla and Manager.",
       "duplicates": [
         {
           "path": "scylla-manager@9ef99661c pkg/service/backup/service_backup_integration_test.go::TestBackupResumeIntegration",
@@ -2278,6 +2281,7 @@
         "summary": "Added as test_shutting_down_nodes_during_backup (5 nodes, two stopped, gated on manager#1551); reinstated as this single-node variant in ae5c675141 (PR #1670, 2020-09-06)."
       },
       "commits": {
+        "753fd78f5e": "c-s write and verification read at 10 threads (was 50); stays 1M rows so node4 is down before the backup finishes",
         "921be1d2c0": "#24642 ignore patterns accept both exception formats (': ' or parentheses)",
         "6f075a3194": "location uses the backend param (s3|gcs)",
         "056f5dc7a8": "formatting",
@@ -2298,7 +2302,7 @@
         "4e3255d09b": "line-history artifact: clean_restore_and_verify_backup introduced (predates this test)",
         "d78e11ed75": "file-level: added the native|rclone --method param through _create_mgr_cluster, which this test bypasses since b1bd58372e (:563), so it never gets --method"
       },
-      "relevance": "Exercises scylla code paths: c-s load, snapshots via scylla REST (proxied by scylla-manager-agent), uploads by the agents' rclone only (see bug), node4 stop/start, reuse of the snapshot after restart on resume, manual restore (download into upload/ + nodetool refresh, tools/scylla-nodetool.cc:1732) and a c-s read. The asserted behavior (run fails when a node dies mid-upload, resume completes) is Scylla Manager's; scylla-manager TestBackupResumeIntegration covers it with an injected upload failure ('resume after upload failed') and agent restarts against a real cluster on the CI matrix, never stopping scylla. add_cluster at :563 passes no method, so no --method flag and Manager's default rclone applies (scylla-manager@9ef99661c pkg/service/backup/model.go:510, default since fec50c445 2025-06-24, before that 'auto' = native when possible): the [*-native] ids rerun rclone, and the #24642 ignore patterns for scylla's native-upload abort (:574-576, S3-only text) can't fire. One failure outside infra builds (310, with-tablets, s3-rclone). ~385s x 4 params per job. Live in scylla and Manager.",
+      "relevance": "Exercises scylla code paths: c-s load, snapshots via scylla REST (proxied by scylla-manager-agent), uploads by the agents' rclone only (see bug), node4 stop/start, reuse of the snapshot after restart on resume, manual restore (download into upload/ + nodetool refresh, tools/scylla-nodetool.cc:1732) and a c-s read. The asserted behavior (run fails when a node dies mid-upload, resume completes) is Scylla Manager's; scylla-manager TestBackupResumeIntegration covers it with an injected upload failure ('resume after upload failed') and agent restarts against a real cluster on the CI matrix, never stopping scylla. add_cluster at :563 passes no method, so no --method flag and Manager's default rclone applies (scylla-manager@9ef99661c pkg/service/backup/model.go:510, default since fec50c445 2025-06-24, before that 'auto' = native when possible): the [*-native] ids rerun rclone, and the #24642 ignore patterns for scylla's native-upload abort (:574-576, S3-only text) can't fire. One failure outside infra builds (310, with-tablets, s3-rclone). ~389s x 4 params per job. Live in scylla and Manager.",
       "duplicates": [
         {
           "path": "scylla-manager@9ef99661c pkg/service/backup/service_backup_integration_test.go::TestBackupResumeIntegration",
