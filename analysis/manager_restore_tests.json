@@ -1,8 +1,8 @@
 {
   "file": "manager_restore_tests.py",
-  "analyzed_at": "2026-12-02",
-  "scylla_rev": "ece1fd6b73",
-  "dtest_rev": "b8dd8b50bd0e260329b96e2c7acf4464545f2d6d",
+  "analyzed_at": "2026-12-03",
+  "scylla_rev": "51c57e6755",
+  "dtest_rev": "af999d7c916803e5e2f7a1e4c1d401f60ab2b804",
   "tests": {
     "TestRestoreWithEaR::test_basic_restore_with_kms_rotate_key": {
       "description": "2-node cluster with a KMS-encrypted table ks.cf1 (local-kms docker, KmsKeyProviderFactory); inserts 20 rows, runs a Scylla Manager backup to s3/gcs (versitygw/fake-gcs), then rotates the KMS master key (create new key, repoint alias), rolling-restarts, runs `nodetool upgradesstables -a` (re-encrypt live sstables with the new key), and restores the old backup (sstables encrypted under the old key) via `sctool restore --restore-tables`. Asserts restore task reaches DONE and rows k1..k20 are readable. Guards that Manager restore (rclone/native load&stream) can load sstables encrypted with a rotated-out KMS key. Parametrized s3/gcs x rclone/native.",
@@ -368,7 +368,7 @@
       ]
     },
     "TestScyllaMgmtRestore::test_delete_keyspace_while_restore_is_paused": {
-      "description": "2-node cluster; c-s writes 3.5M rows to keyspace1.standard1, Manager backup, TRUNCATE (:47). Starts a restore, waits RUNNING, `sctool stop`, then DROPs keyspace1.standard1 and rmtree's its dirs (_drop_table_and_delete_table_dir manager_backup_tests.py:167-174), resumes with continue. Asserts the task ends ERROR and progress mentions keyspace1.standard1 with 'not found' or 'is missing in the restored cluster'. Guards Manager's table-existence check on resume (scylla-manager service.go:93-105).",
+      "description": "2-node cluster; c-s writes 500K rows to keyspace1.standard1, Manager backup, TRUNCATE (:47). Starts a restore, waits RUNNING (1s poll), `sctool stop` and asserts it returns STOPPED, then DROPs keyspace1.standard1 and rmtree's its dirs (_drop_table_and_delete_table_dir manager_backup_tests.py:167-174), resumes with continue. Asserts the task ends ERROR and progress mentions keyspace1.standard1 with 'not found' or 'is missing in the restored cluster'. Guards Manager detecting a restored table dropped while the task was paused (scylla-manager service.go:93-105, worker.go:73-81).",
       "origin": {
         "sha": "9ad66a2e89897d09e33bac56acdcd7553a773d61",
         "date": "2023-02-27",
@@ -376,6 +376,8 @@
         "summary": "Shlomi Balalis: several new Manager restore tests incl. drop-table-while-paused (PR 'Manager restore additional tests', merged 2023-03-08)."
       },
       "commits": {
+        "a05be626e23a47843a117392086adc50a49ee267": "Assert stop() returns STOPPED, so the table is dropped while the restore is paused, not after it finished.",
+        "753fd78f5efc87f09a65371f896d3f2ac724641d": "c-s write 3.5M -> 500K rows, 50 -> 10 threads; RUNNING wait polls every 1s instead of 2s.",
         "6f075a3194a5b88f6b3e2c24f51c2268380001f5": "Base class gets s3/gcs x rclone/native autouse params; backup/restore location f's3:...' -> f'{self.backend}:...' in helpers.",
         "056f5dc7a8bcd61ebd14d1ffb892d5245d7c2c4e": "formatting (ruff: unused node2 -> _node2)",
         "4d258d57124c107321a26ae39ea85be537d5a6c8": "config_and_create_cluster now gets an explicit topology dict (generate_cluster_topology) instead of a node count.",
@@ -391,7 +393,7 @@
         "7556c9011694bc9b9d949879ad09cfd6b1ee9b46": "wait_for RUNNING polls every 2s instead of 20s.",
         "9ad66a2e89897d09e33bac56acdcd7553a773d61": "origin: test added."
       },
-      "relevance": "Live: scylla-manager@9ef99661c (master) pkg/service/restore/service.go:93-105 checks TableExists on resume ('table %s.%s not found', :103); a fresh run instead fails in initUnits ('is missing in the restored cluster', worker.go:438).",
+      "relevance": "Live: scylla-manager@9ef99661c (master) pkg/service/restore/service.go:93-105 checks TableExists on resume ('table %s.%s not found', :103); if the stopped run stored no units (stopped during init), the resumed run re-inits units (worker.go:73-81) and fails in initUnits ('is missing in the restored cluster', worker.go:438).",
       "duplicates": [
         {
           "path": "scylla-manager@9ef99661c pkg/service/restore/restore_integration_test.go::TestRestoreTablesPausedIntegration",
@@ -410,13 +412,19 @@
         }
       ],
       "decision": "GREEN",
-      "reason": "Only test of Manager resume after the restored table was dropped; ERROR status and table name are asserted. Note: stop() result unchecked and the fresh-run error is also accepted, so a restore that finished before stop would pass. Note: name says keyspace, drops a table. Note: stale comment on --method (:33).",
+      "reason": "Only test of Manager resume after the restored table was dropped; STOPPED, then ERROR and the table name are asserted. Note: either error is accepted, so it doesn't pin which check caught it; the 'depends on Scylla version' comment is wrong. Note: name says keyspace, drops a table. Note: stale comment on --method (:33).",
       "issues": [
         {
           "kind": "note",
           "tag": "limited-check",
-          "ref": "manager_restore_tests.py:391-398",
-          "text": "stop() result not asserted STOPPED; 'is missing in the restored cluster' is the fresh-run error (worker.go:438), so resume path isn't proven."
+          "ref": "manager_restore_tests.py:397-398",
+          "text": "Accepts both the resume TableExists error (service.go:103) and the initUnits one (worker.go:438), so which check fired isn't pinned."
+        },
+        {
+          "kind": "note",
+          "tag": "stale-comment",
+          "ref": "manager_restore_tests.py:397",
+          "text": "Comment says the message depends on Scylla version; it depends on whether the stopped run had stored its units (worker.go:73-81)."
         },
         {
           "kind": "note",
@@ -433,7 +441,7 @@
       ]
     },
     "TestScyllaMgmtRestore::test_restore_after_deleting_file_from_s3": {
-      "description": "2-node cluster (datacenter1/rack1); c-s writes 3.5M rows to keyspace1.standard1, Manager backup, TRUNCATE (:47). Deletes one random *Data.db object under node1's backup/sst/.../dc/datacenter1/node/<hostid>/keyspace/keyspace1/table/standard1/ prefix from versitygw or fake-gcs (_delete_file_from_bucket manager_backup_tests.py:262-269, asserts a match exists), then restores. Asserts ERROR and 'not present in listed versioned files' in progress. Guards Manager detecting a missing sstable component in the backup location.",
+      "description": "2-node cluster (datacenter1/rack1); c-s writes 10K rows to keyspace1.standard1, Manager backup, TRUNCATE (:47). Deletes one random *Data.db object under node1's backup/sst/.../dc/datacenter1/node/<hostid>/keyspace/keyspace1/table/standard1/ prefix from versitygw or fake-gcs (_delete_file_from_bucket manager_backup_tests.py:262-269, asserts a match exists), then restores. Asserts ERROR and 'not present in listed versioned files' in progress. Guards Manager detecting a missing sstable component in the backup location.",
       "origin": {
         "sha": "9ad66a2e89897d09e33bac56acdcd7553a773d61",
         "date": "2023-02-27",
@@ -441,6 +449,7 @@
         "summary": "Shlomi Balalis: several new Manager restore tests incl. restore after deleting backup files from s3 (PR 'Manager restore additional tests', merged 2023-03-08)."
       },
       "commits": {
+        "753fd78f5efc87f09a65371f896d3f2ac724641d": "c-s write 3.5M -> 10K rows, 50 -> 10 threads (one Data.db to delete is enough).",
         "6f075a3194a5b88f6b3e2c24f51c2268380001f5": "Base class gets s3/gcs x rclone/native autouse params; backup/restore location f's3:...' -> f'{self.backend}:...' in helpers.",
         "056f5dc7a8bcd61ebd14d1ffb892d5245d7c2c4e": "formatting (ruff: unused node2 -> _node2)",
         "4d258d57124c107321a26ae39ea85be537d5a6c8": "config_and_create_cluster now gets an explicit topology dict (generate_cluster_topology) instead of a node count.",
@@ -472,19 +481,13 @@
         }
       ],
       "decision": "GREEN",
-      "reason": "Only test of Manager restore failing on a missing sstable component in the backup; asserts ERROR plus the specific index.go:347 message. Note: name/messages say s3 but it also runs gcs. Note: 3.5M-row write for a one-file scenario. Note: stale comment on --method (:33).",
+      "reason": "Only test of Manager restore failing on a missing sstable component in the backup; asserts ERROR plus the specific index.go:347 message. Note: name/messages say s3 but it also runs gcs. Note: stale comment on --method (:33).",
       "issues": [
         {
           "kind": "note",
           "tag": "stale-comment",
           "ref": "manager_restore_tests.py:402",
           "text": "Name and assert messages say s3, but the test is parametrized over s3 and gcs (fake-gcs-server)."
-        },
-        {
-          "kind": "note",
-          "tag": "slow",
-          "ref": "manager_restore_tests.py:406",
-          "text": "3.5M-row cassandra-stress write (~4 min/param) though one deleted Data.db is all the scenario needs."
         },
         {
           "kind": "note",
@@ -758,7 +761,7 @@
       ]
     },
     "TestScyllaMgmtRestore::test_restore_alter_batch_size": {
-      "description": "2-node single-rack cluster; cassandra-stress writes 3.5M rows to keyspace1.standard1, backup + TRUNCATE (_backup_and_cleanup, manager_restore_tests.py:47). Starts a data restore with --batch-size 3, waits RUNNING, stops it (ManagerTask.stop, dtest_scylla_manager.py:973-976), runs `sctool restore update --batch-size 1` (RestoreTask.update :1453-1478), resumes with continue and asserts the final status is DONE. Meant to guard changing the properties of a paused restore task and resuming with them.",
+      "description": "2-node single-rack cluster; cassandra-stress writes 500K rows to keyspace1.standard1, backup + TRUNCATE (_backup_and_cleanup, manager_restore_tests.py:47). Starts a data restore with --batch-size 3, waits RUNNING (1s poll), stops it and asserts stop() returns STOPPED (ManagerTask.stop, dtest_scylla_manager.py:973-976), runs `sctool restore update --batch-size 1` (RestoreTask.update :1453-1478), resumes with continue and asserts the final status is DONE. Meant to guard changing the properties of a paused restore task and resuming with them.",
       "origin": {
         "sha": "9ad66a2e89897d09e33bac56acdcd7553a773d61",
         "date": "2023-02-27",
@@ -766,6 +769,8 @@
         "summary": "Shlomi Balalis: several new Manager restore tests (alter batch size, delete keyspace while paused, deleted file, purge) (PR 'Manager restore additional tests', merged 2023-03-08)."
       },
       "commits": {
+        "a05be626e23a47843a117392086adc50a49ee267": "Assert stop() returns STOPPED, so a restore that finished before the stop fails instead of passing without a resume.",
+        "753fd78f5efc87f09a65371f896d3f2ac724641d": "c-s write 3.5M -> 500K rows, 50 -> 10 threads; RUNNING wait polls every 1s instead of 2s.",
         "6f075a3194a5b88f6b3e2c24f51c2268380001f5": "Base class gets s3/gcs x rclone/native autouse params; backup/restore location f's3:...' -> f'{self.backend}:...' in helpers.",
         "056f5dc7a8bcd61ebd14d1ffb892d5245d7c2c4e": "formatting (ruff: unused node2 -> _node2)",
         "4d258d57124c107321a26ae39ea85be537d5a6c8": "config_and_create_cluster now gets an explicit topology dict (generate_cluster_topology, 1 rack x 2 nodes) instead of a node count.",
@@ -788,13 +793,13 @@
         }
       ],
       "decision": "YELLOW",
-      "reason": "Only test of `sctool restore update` between stop and resume, but Bug: it asserts only DONE: no data check although the table was truncated (:47), nothing checks batch size 1 took effect, stop() status ignored. Pause/resume itself is covered with data validation by scylla-manager integration tests. Note: --batch-size is ignored for native restore, so [*-native] params don't exercise it; stale comment on --method (:33).",
+      "reason": "Only test of `sctool restore update` between stop and resume, but Bug: it asserts only DONE: no data check although the table was truncated (:47), nothing checks batch size 1 took effect. Pause/resume itself is covered with data validation by scylla-manager integration tests. Note: --batch-size is ignored for native restore, so [*-native] params don't exercise it; stale comment on --method (:33).",
       "issues": [
         {
           "kind": "bug",
           "tag": "weak-check",
-          "ref": "manager_restore_tests.py:377-381",
-          "text": "Only the final DONE is asserted: no row check after the truncate, no check that the updated batch size applied, stop() result ignored."
+          "ref": "manager_restore_tests.py:378-381",
+          "text": "Only the final DONE is asserted: no row check after the truncate, no check that the updated batch size applied."
         },
         {
           "kind": "note",
@@ -811,7 +816,7 @@
       ]
     },
     "TestScyllaMgmtRestore::test_restore_check_tombstone_gc_value": {
-      "description": "Params initial_gc_mode repair/timeout/immediate/disabled. 2-node RF-2 cluster; c-s writes 2.5M rows to keyspace1.standard1, ALTER sets the tombstone_gc mode, backup + TRUNCATE (manager_restore_tests.py:47), data restore. Waits RUNNING (35s), polls up to 10s for tombstone_gc 'disabled' (TimeoutError otherwise), waits DONE and asserts the mode is back to initial_gc_mode (_get_tombstone_gc_mode :323-330 parses system_schema.tables extensions). Guards Manager disabling tombstone GC on restored tables during the restore and putting the original mode back afterwards; restored data isn't checked.",
+      "description": "Params initial_gc_mode repair/timeout/immediate/disabled. 2-node RF-2 cluster; c-s writes 500K rows to keyspace1.standard1, ALTER sets the tombstone_gc mode, backup + TRUNCATE (manager_restore_tests.py:47), data restore. Waits RUNNING (35s), polls up to 10s for tombstone_gc 'disabled' (TimeoutError otherwise), waits DONE and asserts the mode is back to initial_gc_mode (_get_tombstone_gc_mode :323-330 parses system_schema.tables extensions). Guards Manager disabling tombstone GC on restored tables during the restore and putting the original mode back afterwards; restored data isn't checked.",
       "origin": {
         "sha": "3cd9d584ad7304f04066c77200f6cb63976c7774",
         "date": "2023-04-16",
@@ -819,6 +824,7 @@
         "summary": "Shlomi Balalis: rewrote the gc_grace_seconds restore checks from 4c1a2b5577 into this tombstone_gc-mode test (PR 'check the tombstone_gc mode during and after restore task', merged 2023-04-18); the final assert expected 'disabled' until 22976e23eb."
       },
       "commits": {
+        "753fd78f5efc87f09a65371f896d3f2ac724641d": "c-s write 2.5M -> 500K rows, 50 -> 10 threads; restore still keeps tombstone_gc disabled for seconds.",
         "e1784617a8cba74536e95f1fd18390d7ef38e98d": "Wait for 'disabled' raised from 5s (0.5s step) to 10s (1s step) (PR 7190, CLOUD-3489: slow location check).",
         "6f075a3194a5b88f6b3e2c24f51c2268380001f5": "Base class gets s3/gcs x rclone/native autouse params; backup/restore location f's3:...' -> f'{self.backend}:...' in helpers.",
         "056f5dc7a8bcd61ebd14d1ffb892d5245d7c2c4e": "formatting (ruff: unused node2 -> _node2)",
@@ -847,7 +853,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Fully covered by scylla-manager TestRestoreTablesPreparationIntegration ('disabled' during the data stage, original mode after, real Scylla, deterministic); the other initial modes go through the same mode-agnostic code (tables_worker.go:145-171). Slow: ~315s x 16 params; isolated failures are env/timing (see relevance). Note: for 'disabled' the during-restore poll passes trivially; stale comment on --method (:33).",
+      "reason": "Fully covered by scylla-manager TestRestoreTablesPreparationIntegration ('disabled' during the data stage, original mode after, real Scylla, deterministic); the other initial modes go through the same mode-agnostic code (tables_worker.go:145-171). Slow: 16 params (~315s each at 2.5M rows; write cut to 500K in 753fd78f5e); isolated failures are env/timing (see relevance). Note: for 'disabled' the during-restore poll passes trivially; stale comment on --method (:33).",
       "issues": [
         {
           "kind": "note",
@@ -1091,7 +1097,7 @@
       ]
     },
     "TestScyllaMgmtRestore::test_restore_using_different_batch_sizes": {
-      "description": "2-node single-rack cluster; c-s writes 1.5M rows (STCS) to keyspace1.standard1, backed up once. For batch sizes default, 1, 3, 5: TRUNCATE (manager_restore_tests.py:328), restore with that --batch-size, assert DONE, then `cassandra-stress read n=1500K` (restore_and_verify_using_stress :73-86). c-s validates every row it reads (CqlOperation.java:207-290) and a failed op makes it exit 1 (StressAction.java:507-516, Stress.java:158-161), which ccm's handle_external_tool_process raises as ToolError. Guards Manager's rclone batch sizing on a sizeable dataset.",
+      "description": "2-node single-rack cluster; c-s writes 6 slices of 20K rows (-pop seq) to keyspace1.standard1 with compaction disabled, flushing after each, so every shard has ~6 sstables, more than the largest batch size (manager_restore_tests.py:318-323); backed up once. For batch sizes default, 1, 3, 5: TRUNCATE (:328), restore with that --batch-size, assert DONE, then `cassandra-stress read n=120000` (restore_and_verify_using_stress :73-85). c-s validates every row it reads (CqlOperation.java:207-290) and a failed op makes it exit 1 (StressAction.java:507-516, Stress.java:158-161), which ccm's handle_external_tool_process raises as ToolError. Guards Manager's rclone batch sizing with several sstables per shard.",
       "origin": {
         "sha": "4c1a2b55770a8cf5af4ae07a34682b77c7c90ecc",
         "date": "2023-01-31",
@@ -1099,6 +1105,8 @@
         "summary": "Shlomi Balalis: new manager_restore_tests.py with the first Manager 3.1 restore-task tests (PR 'Testing the new backup restore task', merged 2023-03-05)."
       },
       "commits": {
+        "312ddc75209e95d0a7de84303b59f11255d34cb9": "1.5M-row write replaced by 6 x 20K-row slices with flush after each and compaction disabled, so each shard has more sstables than any batch size.",
+        "753fd78f5efc87f09a65371f896d3f2ac724641d": "c-s write/read threads 50 -> 10.",
         "6f075a3194a5b88f6b3e2c24f51c2268380001f5": "Base class gets s3/gcs x rclone/native autouse params; backup/restore location f's3:...' -> f'{self.backend}:...' in helpers.",
         "056f5dc7a8bcd61ebd14d1ffb892d5245d7c2c4e": "formatting (ruff: unused node2 -> _node2)",
         "4d258d57124c107321a26ae39ea85be537d5a6c8": "config_and_create_cluster now gets an explicit topology dict (generate_cluster_topology, 1 rack x 2 nodes) instead of a node count.",
@@ -1127,7 +1135,7 @@
         }
       ],
       "decision": "YELLOW",
-      "reason": "Partial: batch size 1 and the default are restored with validation in scylla-manager integration tests, other sizes only in dispatcher unit tests; this is the only end-to-end restore with sizes 3/5, but slow (~458s x 4 params). Truncated before each restore (:320). Note: native params ignore --batch-size; the c-s read samples keys; healthy_node unused; stale comment on --method (:33).",
+      "reason": "Partial: batch size 1 and the default are restored with validation in scylla-manager integration tests, other sizes only in dispatcher unit tests; this is the only end-to-end restore with sizes 3/5, now with enough sstables per shard (312ddc7520) to split into batches. Truncated before each restore (:328). Note: native params ignore --batch-size; the c-s read samples keys; healthy_node unused; stale comment on --method (:33).",
       "issues": [
         {
           "kind": "note",
@@ -1139,7 +1147,7 @@
           "kind": "note",
           "tag": "limited-check",
           "ref": "manager_restore_tests.py:85",
-          "text": "c-s read n=1500K samples keys from gaussian(1..1.5M) (SettingsPopulation.java:98,170), not every key; small gaps at the tails can go unseen."
+          "text": "c-s read n=120000 samples keys from gaussian(1..120000) (SettingsPopulation.java:98,170), not every key; small gaps at the tails can go unseen."
         },
         {
           "kind": "note",
