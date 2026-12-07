@@ -212,13 +212,13 @@
       "duplicates": [
         {
           "path": "wide_rows_test.py::TestWideRows::test_large_cell_detector_with_full_compaction",
-          "coverage": "full",
-          "note": "same large+small cells + major compaction; uses 512KB small cells (stronger negative)"
+          "coverage": "partial",
+          "note": "same large+small cells + major compaction with stronger 512KB negative, but only 9 large cells, below the default compaction_large_data_records_per_sstable=10 (per review)"
         },
         {
-          "path": "wide_rows_test.py::TestWideRows::test_multiple_rows_with_large_cells_detector",
+          "path": "wide_rows_test.py::TestWideRows::test_large_cell_detector_with_ttl_on_row",
           "coverage": "partial",
-          "note": "identical 10x3 1MB cells + trigger compaction, without small cells"
+          "note": "phase 1: 60 large cells through the same trigger_compaction_by_data_write_and_flush flow, no small cells"
         },
         {
           "path": "test/boost/cql_query_large_test.cc::test_large_data",
@@ -227,7 +227,7 @@
         }
       ],
       "decision": "YELLOW",
-      "reason": "Redundant with test_large_cell_detector_with_full_compaction (same scenario, trigger_compaction_by_data_write_and_flush also ends in cluster.compact(), wide_rows_test.py:526) plus test_multiple_rows_with_large_cells_detector; 10KB 'small' cells (wide_rows_test.py:1001) are a weak negative. Class-level note: validate_entities_recognized_as_large (wide_rows_test.py:337) assigns key_appearance per node instead of summing, so cell counts reflect only the last node.",
+      "reason": "Per Botond Dénes (denesb) https://github.com/scylladb/scylla-dtest/pull/7850#issuecomment-7011119021: it covers test_multiple_rows_with_large_cells_detector (removed in #7850), so removing it needs its own dev review. Partial overlap only: test_large_cell_detector_with_full_compaction has the same large+small cells + major compaction but just 9 large cells (below compaction_large_data_records_per_sstable=10, so it doesn't check more than 10 records per sstable); phase 1 of test_large_cell_detector_with_ttl_on_row checks 60 cells through the same flow (trigger_compaction_by_data_write_and_flush ends in cluster.compact(), wide_rows_test.py:526) without small cells. Note: 10KB 'small' cells (wide_rows_test.py:1001) are a weak negative. Note: validate_entities_recognized_as_large (wide_rows_test.py:337) assigns key_appearance per node instead of summing, so cell counts reflect only the last node.",
       "issues": [
         {
           "kind": "note",
@@ -270,13 +270,13 @@
           "note": "records vanish after compaction rewrites sstables"
         },
         {
-          "path": "wide_rows_test.py::TestWideRows::test_multiple_columns_with_large_cells_detector",
+          "path": "wide_rows_test.py::TestWideRows::test_large_cell_detector_with_small_cells",
           "coverage": "partial",
-          "note": "first phase identical pattern (multi-column large cells)"
+          "note": "phase 1 pattern: 30 large cells (10x3) through the same trigger_compaction flow"
         }
       ],
       "decision": "YELLOW",
-      "reason": "Per Botond Dénes (denesb) https://github.com/scylladb/scylla-dtest/pull/7850#issuecomment-7011119021: it covers test_multiple_columns_with_large_cells_detector, test_multiple_rows_and_columns_with_large_cells_detector (removed in #7850), so removing it needs its own dev review. Was RED: Slow (61.6s, 15s sleep) and redundant: first phase duplicates other cell detector dtests, second phase only shows overwritten cells' records vanish after compaction (covered by boost test_large_data). Bug: TTL expiry is irrelevant (overwrite shadows the 1MB cells). Bug: log mark is taken after the final compaction (wide_rows_test.py:1073), so the no-warning check at :1270 can't fail; it just waits 10s.",
+      "reason": "Per Botond Dénes (denesb) https://github.com/scylladb/scylla-dtest/pull/7850#issuecomment-7011119021: it covers test_multiple_columns_with_large_cells_detector, test_multiple_rows_and_columns_with_large_cells_detector (removed in #7850), so removing it needs its own dev review. Was RED: slow (42.2s, 15s sleep) and redundant: phase 1 (60 large cells) is partly duplicated by test_large_cell_detector_with_small_cells (30 cells, same flow), phase 2 only shows overwritten cells' records vanish after compaction (covered by boost test_large_data). Bug: TTL expiry is irrelevant (overwrite shadows the 1MB cells). Bug: log mark is taken after the final compaction (wide_rows_test.py:1073), so the no-warning check at :1078 (search_warning :242) can't fail; it just waits 10s.",
       "issues": [
         {
           "kind": "bug",
@@ -972,10 +972,15 @@
           "path": "wide_rows_test.py::TestWideRows::test_large_row_detector_with_full_compaction",
           "coverage": "partial",
           "note": "first phase (large row recorded through compaction)"
+        },
+        {
+          "path": "wide_rows_test.py::TestWideRows::test_large_row_detector_with_node_stop",
+          "coverage": "partial",
+          "note": "phase 1 pattern: 5 large rows through the same trigger_compaction flow (per review), plus node stop + repair"
         }
       ],
       "decision": "YELLOW",
-      "reason": "Per Botond Dénes (denesb) https://github.com/scylladb/scylla-dtest/pull/7850#issuecomment-7011119021: it covers test_simple_large_row_detector (removed in #7850), so removing it needs its own dev review. Was RED: Slow (58.7s x4 strategies, 15s sleep) and redundant, same as test_large_cell_detector_with_ttl_on_row: first phase duplicates other row-detector dtests, second only shows an overwritten row's record vanishes after compaction (boost test_large_data). Bug: TTL expiry is irrelevant (overwrite shadows the large cells, wide_rows_test.py:498). Bug: log mark is taken after the final compaction (:985), so the expect_warning=False check (:988 -> search_warning :270) can't fail; it just waits 10s.",
+      "reason": "Per Botond Dénes (denesb) https://github.com/scylladb/scylla-dtest/pull/7850#issuecomment-7011119021: it covers test_simple_large_row_detector (removed in #7850), so removing it needs its own dev review. Was RED: slow (39.6s, 15s sleep) and redundant, same as test_large_cell_detector_with_ttl_on_row: phase 1 is duplicated by test_large_row_detector_with_node_stop (5 rows, same flow), phase 2 only shows an overwritten row's record vanishes after compaction (boost test_large_data). Bug: TTL expiry is irrelevant (overwrite shadows the large cells, wide_rows_test.py:498). Bug: log mark is taken after the final compaction (:887), so the expect_warning=False check (:890 -> search_warning :242) can't fail; it just waits 10s.",
       "issues": [
         {
           "kind": "bug",
@@ -1509,7 +1514,7 @@
       "jira": "DTEST-938"
     }
   },
-  "analyzed_at": "2026-10-21",
-  "scylla_rev": "51c57e6755",
-  "dtest_rev": "af999d7c916803e5e2f7a1e4c1d401f60ab2b804"
+  "analyzed_at": "2026-12-07",
+  "scylla_rev": "79c9de63d9",
+  "dtest_rev": "7165347a2651816cad0d75e896d2efe06481a709"
 }
