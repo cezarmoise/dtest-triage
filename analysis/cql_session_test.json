@@ -1,8 +1,8 @@
 {
   "file": "cql_session_test.py",
-  "analyzed_at": "2026-10-20",
-  "scylla_rev": "51c57e6755",
-  "dtest_rev": "af999d7c916803e5e2f7a1e4c1d401f60ab2b804",
+  "analyzed_at": "2026-12-07",
+  "scylla_rev": "79c9de63d9",
+  "dtest_rev": "7165347a2651816cad0d75e896d2efe06481a709",
   "tests": {
     "TestCqlSession::test_patient_cql_connection_after_node_restart": {
       "description": "1 node; session from patient_cql_connection(node1); kill+restart node1 and assert the same session can read system.local within 10s. Restart helper _test_session_after_node_restart (cql_session_test.py:28-48): SELECT system.local, node.stop(gently=False) + start(wait_other_notice=False), then retries the query for up to 10s on NoHostAvailable.",
@@ -269,7 +269,7 @@
       ]
     },
     "TestCqlSession::test_data_integrity_with_down_nodes": {
-      "description": "4 nodes in dc1 across 3 racks (2,1,1), RF=3 (tablets/vnodes per job). Writes 100 keys x 100 clustering rows at QUORUM (async, all futures awaited), verifies row counts at QUORUM. Then for each node in turn: kill it, verify all keys at QUORUM, write 1 new row to every existing key plus 25 new keys at QUORUM, restart the node (wait_other_notice), verify again. Guards against data loss / unavailability for QUORUM reads/writes during rolling hard node failures and restarts; verify_data retries up to 5x on Unavailable/ReadFailure.",
+      "description": "4 nodes in dc1 across 3 racks (2,1,1), RF=3 (tablets/vnodes per job), batch commitlog sync. Writes 100 keys x 100 clustering rows at QUORUM (async, all futures awaited), verifies row counts at QUORUM. Then for each node in turn: kill it, verify all keys at QUORUM, write 1 new row to every existing key plus 25 new keys at QUORUM, restart the node (wait_other_notice), verify again. Guards against data loss / unavailability for QUORUM reads/writes during rolling hard node failures and restarts; verify_data retries up to 5x on Unavailable/ReadFailure.",
       "origin": {
         "sha": "8c5565bfdff72497980f79b4272dbb11090e3bd1",
         "date": "2022-10-02",
@@ -283,9 +283,10 @@
         "9ffd273f": "formatting (autopep8 -> ruff format)",
         "eccda80e": "formatting (ruff 0.9.4, merged implicit string concat)",
         "50909d7a": "4 nodes -> {dc1: rack1:2, rack2:1, rack3:1} for RF=racks rule; dropped num_nodes (PR 5681)",
-        "5e606a9e": "fix: insert_data stored only last future per key, so 99/100 writes were fire-and-forget; now awaits all (Fixes SCYLLADB-1374, PR 6881)"
+        "5e606a9e": "fix: insert_data stored only last future per key, so 99/100 writes were fire-and-forget; now awaits all (Fixes SCYLLADB-1374, PR 6881)",
+        "7165347a26": "start nodes with batch commitlog sync so acked QUORUM writes survive SIGKILL (periodic sync could lose them and fail the strict row count; Refs SCYLLADB-6373, PR 8007)"
       },
-      "relevance": "Live behavior: QUORUM consistency, node failure/restart, tablets with RF-rack-valid placement. Still actively maintained (SCYLLADB-1374 fix 2026-04-15 by Botond Denes). Runs in next gating (tablets + consistent-topology), ~44s, 32/32 passed.",
+      "relevance": "Live behavior: QUORUM consistency, node failure/restart, commitlog durability (batch sync), tablets with RF-rack-valid placement. Still actively maintained (SCYLLADB-1374 fix 2026-04-15; batch commitlog flakiness fix SCYLLADB-6373 2026-12-06, PR 8007). Runs in next gating (tablets + consistent-topology), ~49s, 100/100 passed.",
       "duplicates": [
         {
           "path": "consistency_test.py::TestAvailability::test_simple_strategy",
@@ -304,7 +305,7 @@
         }
       ],
       "decision": "YELLOW",
-      "reason": "Mostly unique rolling kill/restart + QUORUM data-integrity check in gating, recently fixed for SCYLLADB-1374 -> otherwise GREEN; partial overlap with consistency_test.py::TestAvailability::test_simple_strategy and test/cluster/test_topology_ops.py. Note: `num_rows += additional_keys` (cql_session_test.py:161) should be additional_rows - harmless (num_rows is only reused as start_row offset, expected_rows tracked separately) but misleading. Note: class-level dead code - prepare_cluster() `version` param never used by any test, `import random` unused (cql_session_test.py:2).",
+      "reason": "Mostly unique rolling kill/restart + QUORUM data-integrity check in gating, recently fixed for SCYLLADB-1374 and made durable under SIGKILL with batch commitlog (SCYLLADB-6373, PR 8007) -> otherwise GREEN; partial overlap with consistency_test.py::TestAvailability::test_simple_strategy and test/cluster/test_topology_ops.py. Note: `num_rows += additional_keys` (cql_session_test.py:161) should be additional_rows - harmless (num_rows is only reused as start_row offset, expected_rows tracked separately) but misleading. Note: class-level dead code - prepare_cluster() `version` param never used by any test, `import random` unused (cql_session_test.py:2).",
       "issues": [
         {
           "kind": "note",
