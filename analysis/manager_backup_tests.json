@@ -1,8 +1,8 @@
 {
   "file": "manager_backup_tests.py",
-  "analyzed_at": "2026-12-03",
-  "scylla_rev": "51c57e6755",
-  "dtest_rev": "af999d7c916803e5e2f7a1e4c1d401f60ab2b804",
+  "analyzed_at": "2026-12-07",
+  "scylla_rev": "79c9de63d9",
+  "dtest_rev": "7165347a2651816cad0d75e896d2efe06481a709",
   "tests": {
     "TestBackupWithEaR::test_basic_backup_with_encryption_at_rest": {
       "description": "2-node cluster with encryption-at-rest (param over key providers local/replicated/kmip/kms/kms_real), creates encrypted table ks.cf1, inserts 20 rows RF=2, runs a Scylla Manager backup to versitygw (s3) or fake-gcs (gcs) using --method native|rclone (20 combos). Then truncates tables, downloads the backed-up sstables into upload/ dirs and runs nodetool refresh, and asserts all rows are readable. Guards that encrypted sstables survive a manager backup round-trip and are still decryptable on reload; no specific scylla bug.",
@@ -2099,7 +2099,7 @@
       ]
     },
     "TestScyllaMgmtBackup::test_restart_node_during_backup": {
-      "description": "3-node RF=3 cluster (3 racks), c-s writes 500K rows (keyspace1, RF=3, CL=ALL); Manager backup of keyspace1 (s3|gcs x native|rclone); once the task is RUNNING node3 (scylla + agent) is stopped and started again and its agent reconfigured, and the same run must reach DONE within 600s; then the table is truncated, restored manually (download + nodetool refresh) and c-s reads the 500K rows. Guards Manager riding through a node restart within one backup run (agent-client retries) instead of failing the task (reworked for scylladb#22391 / scylla-manager#4223).",
+      "description": "3-node RF=3 cluster (3 racks), c-s writes 500K rows (keyspace1, RF=3, CL=ALL); Manager backup of keyspace1 (s3|gcs x native|rclone, --retry-wait 10s --num-retries 5); once the task is RUNNING node3 (scylla + agent) is stopped and started again and its agent reconfigured, and the task must reach DONE within 600s, either the same run riding through the restart (agent-client retries) or, if the restart hit the indexing stage and failed the run, a Manager retry run resuming the backup (010a13b925); then the table is truncated, restored manually (download + nodetool refresh) and c-s reads the 500K rows. Guards Manager completing a backup across a node restart (reworked for scylladb#22391 / scylla-manager#4223).",
       "origin": {
         "sha": "4576884f2e14cefcbbbf8a388e6cb2cf3a159b53",
         "date": "2020-01-19",
@@ -2107,6 +2107,7 @@
         "summary": "Third batch of Manager backup tests: restart node3 during a backup of 20 rows and expect ERROR; skipped ('will return when minio bandwidth limiting is on', 8eb4042f) until 6b029b01a1 reworked it to expect DONE."
       },
       "commits": {
+        "010a13b925": "run_backup_command(retry_wait='10s', num_retries=5): a run failed by a restart during indexing is retried after 10s instead of the default 10m, so DONE may now come from a retry run",
         "753fd78f5e": "c-s load 1M -> 500K rows, 10 threads (write and verification read); restart still starts while the backup is initialising",
         "6f075a3194": "location uses the backend param (s3|gcs)",
         "056f5dc7a8": "formatting",
@@ -2117,7 +2118,7 @@
         "4576884f2e": "origin: added the test (20 rows, expect ERROR after the restart)",
         "d78e11ed75": "file-level: added native|rclone --method param (class fixture) and object_storage_endpoints config for native upload"
       },
-      "relevance": "Exercises scylla code paths: snapshots via scylla REST (proxied by scylla-manager-agent), native method = scylla /storage_service/backup task uploading to object_storage_endpoints, rclone method = agent upload from the snapshot dir, a scylla node stop/start mid-run, manual restore (download into upload/ + nodetool refresh, tools/scylla-nodetool.cc:1732) and a c-s read. The scenario-specific part is Scylla Manager's: its agent client retries the calls to node3 until it is back, so the run finishes without a task retry. Unverified whether the stop lands mid-upload: a scylla shutdown during a native upload logs 'snapshots - Error uploading ... abort requested' (db/snapshot/backup_task.cc:75, scylladb#24642 open), which would fail the log check (this test has no ignore patterns), yet the [*-native] runs pass in every build but the infra builds 332/333; so node3 is likely stopped before or after its upload and scylla's native-abort path is probably not reached; 753fd78f5e (#7820) cut the load to 500K rows, its message saying the restart starts while the backup is initialising, i.e. before uploads. scylla-manager has no test restarting a scylla node mid-backup: TestBackupResumeIntegration restarts only the agents or injects failures. ~318s x 4 params per job (Jenkins window, at 1M rows). Live in scylla and Manager.",
+      "relevance": "Exercises scylla code paths: snapshots via scylla REST (proxied by scylla-manager-agent), native method = scylla /storage_service/backup task uploading to object_storage_endpoints, rclone method = agent upload from the snapshot dir, a scylla node stop/start mid-run, manual restore (download into upload/ + nodetool refresh, tools/scylla-nodetool.cc:1732) and a c-s read. The scenario-specific part is Scylla Manager's: during upload its agent client retries the calls to node3 until it is back, so the run finishes without a task retry; a restart during indexing fails the run, and since 010a13b925 the task retry (scylla-manager pkg/command/flag/task.yaml retry-wait, backup resumes via target.Continue, pkg/service/backup/service.go:799) finishes it. Unverified whether the stop lands mid-upload: a scylla shutdown during a native upload logs 'snapshots - Error uploading ... abort requested' (db/snapshot/backup_task.cc:75, scylladb#24642 open), which would fail the log check (this test has no ignore patterns), yet the [*-native] runs pass in every build but the infra builds 332/333; so node3 is likely stopped before or after its upload and scylla's native-abort path is probably not reached; 753fd78f5e (#7820) cut the load to 500K rows, its message saying the restart starts while the backup is initialising, i.e. before uploads. scylla-manager has no test restarting a scylla node mid-backup: TestBackupResumeIntegration restarts only the agents or injects failures. ~318s x 4 params per job (Jenkins window, at 1M rows). Live in scylla and Manager.",
       "duplicates": [
         {
           "path": "scylla-manager@9ef99661c pkg/service/backup/service_backup_integration_test.go::TestBackupResumeIntegration",
@@ -2136,13 +2137,13 @@
         }
       ],
       "decision": "YELLOW",
-      "reason": "Unique scenario (scylla node restart inside one Manager backup run), but the distinctive part is Manager's retry logic, partly covered by scylla-manager TestBackupResumeIntegration (agent restart); the [*-native] runs never hit scylla's native-upload abort errors (#24642), so the scylla side looks like an ordinary backup of a restarted node. Note: no check that node3 stopped while the backup was still running; stale #26570 comment.",
+      "reason": "Unique scenario (scylla node restart during a Manager backup), but the distinctive part is Manager's retry logic, partly covered by scylla-manager TestBackupResumeIntegration (agent restart) and, for the failed-run + retry path allowed since 010a13b925, by test_shutting_down_node_during_backup (run fails, resumed to DONE + restore); the [*-native] runs never hit scylla's native-upload abort errors (#24642), so the scylla side looks like an ordinary backup of a restarted node. Note: no check that node3 stopped while the backup was still running, nor whether the run rode through or was retried; stale #26570 comment.",
       "issues": [
         {
           "kind": "note",
           "tag": "limited-check",
           "ref": "manager_backup_tests.py:619",
-          "text": "No status check after node3 stops; if the run finished first (or before node3's upload) the restart scenario isn't exercised, yet it passes."
+          "text": "No status check after node3 stops: passes if the run finished first, rode through the restart, or failed and was retried (010a13b925)."
         },
         {
           "kind": "note",
