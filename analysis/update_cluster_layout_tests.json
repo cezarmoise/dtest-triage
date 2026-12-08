@@ -2047,8 +2047,8 @@
       "duplicates": [
         {
           "path": "test/cluster/test_raft_ignore_nodes.py::test_raft_remove_ignore_nodes",
-          "coverage": "full",
-          "note": "reject with 'is down and not ignored' and 'ignored node is alive', then succeed with ignore list, 3 consecutive removenodes"
+          "coverage": "partial",
+          "note": "reject with 'is down and not ignored' and 'ignored node is alive', then succeed with ignore list, 3 consecutive removenodes; runs in dev and sanitize only (run_in_dev), no user keyspace: no release-mode check"
         },
         {
           "path": "test/cluster/test_tablets_removenode.py::test_removenode_with_ignored_node",
@@ -2061,8 +2061,8 @@
           "note": "nodetool removenode --ignore-dead-nodes argument translation to REST"
         }
       ],
-      "decision": "RED",
-      "reason": "Scenario fully covered by test/cluster/test_raft_ignore_nodes.py::test_raft_remove_ignore_nodes (stricter error matching; dev and sanitize modes per test/cluster/test_config.yaml run_in_dev / run_in_sanitize: *dev_only, no release-only code path involved) and the nodetool flag by test/nodetool/test_nodeops.py; 4 params x ~65s. History of flakiness/hang (19b9d8d6b9; hang scylladb#23456 fixed by scylladb#28572, test unskipped in scylla-dtest#7130). Note: no data check after removal; _run_removenode_nodetool (update_cluster_layout_tests.py:1417) doesn't itself assert the first call fails.",
+      "decision": "YELLOW",
+      "reason": "Kept in scylla-dtest#8050: removing it would leave a gap: test/cluster/test_raft_ignore_nodes.py::test_raft_remove_ignore_nodes runs in dev and sanitize only (run_in_dev / run_in_sanitize), with no user keyspace, and no dtest checks in release that removenode with a non-ignored down node is rejected and then succeeds with the dead nodes ignored. The nodetool flag is covered by test/nodetool/test_nodeops.py; 4 params x ~65s. History of flakiness/hang (19b9d8d6b9; hang scylladb#23456 fixed by scylladb#28572, test unskipped in scylla-dtest#7130). Note: no data check after removal; _run_removenode_nodetool (update_cluster_layout_tests.py:1417) doesn't itself assert the first call fails.",
       "commits": {
         "ef6544879a": "unskip; expected error now \"Rejected removenode operation\" (scylla PR #28572); drop gossip branch",
         "19b9d8d6b9": "skip via require(scylladb#23456) (flaky/hang)",
@@ -2088,7 +2088,11 @@
           "text": "_run_removenode_nodetool doesn't assert first call fails (second call would error); no data check after removal"
         }
       ],
-      "jira": "DTEST-847"
+      "jira": "DTEST-847",
+      "kept": {
+        "pr": 8050,
+        "gap": true
+      }
     },
     "TestUpdateClusterLayout::test_simple_removenode_4": {
       "description": "5 nodes (rack1:2, rack2:1, rack3:2), RF=3, 10000 rows. Stops node2, issues REST removenode via node1 and kills node1 when it logs 'raft_topology - start streaming'. Finds the new topology coordinator among node3-5 and waits for 'complete rollback', restarts node1, checks node2 (banned) cannot run nodetool rebuild, removes node2 again, runs repair on all nodes.",
