@@ -157,7 +157,7 @@ Data flow:
   scylla-dtest at `rev`), else plain text; origin PR from analysis `origin.pr` over data commits' `pr`.
 - Duration filter: `stats.avg_s` (all jobs) in buckets <10s, 10–30s, 30s–1m, 1–2m, 2–5m, >5m, plus "no runs".
 - `jira`: key links to `https://scylladb.atlassian.net/browse/<key>`; status read live when the page opens
-  (`key in (...)`, 100 keys per query, cached 10 min); filter: has an issue / no issue / issue not done / issue not started (status category To Do) / issue done.
+  (`key in (...)`, 100 keys per query, cached 10 min); filter: has an issue / no issue / issue not done / issue not started (status category To Do) / issue in progress (In Progress) / issue done.
 
 ## Review groups
 
