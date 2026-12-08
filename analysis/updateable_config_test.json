@@ -20,22 +20,22 @@
         "b866c65bce": "helper change_and_verify_config: use node.api_port instead of hardcoded 10000",
         "f462b090da": "file-level: removed sibling auto_bootstrap check because option is deprecated (precedent)"
       },
-      "relevance": "auto_adjust_flush_quota is value_status::Deprecated (db/config.cc:1850, status since 5fd30578d7 2023-11); yaml reader skips deprecated options ('Option is deprecated', utils/config_file.cc:318), so the value can never change regardless of live-update logic. scylla#5382 closed 2025-02-06.",
+      "relevance": "auto_adjust_flush_quota is value_status::Deprecated (db/config.cc:1970, status since 5fd30578d7 2023-11); yaml reader skips deprecated options ('Option is deprecated', utils/config_file.cc:318-320), so the value can never change regardless of live-update logic. scylla#5382 closed 2025-02-06.",
       "duplicates": [
         {
           "path": "test/cluster/test_config.py::test_non_liveupdatable_config",
           "coverage": "full",
-          "note": "same scenario: update non-liveupdatable param (auto_bootstrap) + liveupdatable one via yaml + SIGHUP (server_update_config, test/pylib/scylla_server.py:577), verify via REST that only liveupdatable changed"
+          "note": "same scenario: update non-liveupdatable param (rpc_keepalive) + liveupdatable one via yaml + SIGHUP (server_update_config -> ScyllaServer.update_config, test/pylib/scylla_server.py:610), verify via REST that only liveupdatable changed"
         }
       ],
       "decision": "RED",
-      "reason": "Tests a deprecated option that the yaml reader ignores (db/config.cc:1850), so it no longer exercises the live-update guard; scenario fully covered by test/cluster/test_config.py::test_non_liveupdatable_config; same reasoning as f462b090da dropping auto_bootstrap check. Note: log text at :151 says 'try to set it to false first' but sets True; @require('#5382') refers to closed issue.",
+      "reason": "Tests a deprecated option that the yaml reader ignores (db/config.cc:1970), so it no longer exercises the live-update guard; scenario fully covered by test/cluster/test_config.py::test_non_liveupdatable_config; same reasoning as f462b090da dropping auto_bootstrap check. Note: log text at :151 says 'try to set it to false first' but sets True; @require('#5382') refers to closed issue.",
       "issues": [
         {
           "kind": "bug",
           "tag": "wrong-scenario",
-          "ref": "db/config.cc:1850",
-          "text": "Option is deprecated and skipped by yaml reader, so value can't change; live-update guard not exercised."
+          "ref": "db/config.cc:1970",
+          "text": "Option is value_status::Deprecated and skipped by the yaml reader (utils/config_file.cc:318-320), so value can't change; live-update guard not exercised."
         },
         {
           "kind": "note",
@@ -113,12 +113,12 @@
         "b866c65bce": "helper change_and_verify_config: node.api_port",
         "6215826790": "file-level fixture: compaction logger debug (no effect here)"
       },
-      "relevance": "Option live (db/config.cc:1858 LiveUpdate, used in compaction/incremental_compaction_strategy.cc:362; STCS is now alias of ICS, 5bf0c6ddac).",
+      "relevance": "Option live (db/config.cc:1978 LiveUpdate, used in compaction/incremental_compaction_strategy.cc:362; STCS is now alias of ICS, 5bf0c6ddac).",
       "duplicates": [
         {
           "path": "test/cluster/test_config.py::test_non_liveupdatable_config",
-          "coverage": "full",
-          "note": "toggles same param via yaml+SIGHUP and verifies via REST"
+          "coverage": "partial",
+          "note": "flips compaction_enforce_min_threshold only false->true (yaml+SIGHUP, REST); the true->false flip and the behavior are in updateable_config_test.py::TestUpdateableConfig::test_verify_min_threshold"
         },
         {
           "path": "updateable_config_test.py::TestUpdateableConfig::test_verify_min_threshold",
@@ -127,7 +127,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Slow (~41s, c-s) with no assertion beyond the config value flip, which test/cluster/test_config.py::test_non_liveupdatable_config and test_verify_min_threshold already cover; stress runs assert nothing about min_threshold enforcement.",
+      "reason": "Slow (~33s, c-s) with no assertion beyond the config value flip (both directions), which test_verify_min_threshold fully covers along with the actual compaction behavior (test/cluster/test_config.py::test_non_liveupdatable_config covers only false->true); stress runs assert nothing about min_threshold enforcement. Bug: c-s runs assert nothing about min_threshold enforcement.",
       "issues": [
         {
           "kind": "bug",
@@ -157,7 +157,7 @@
         "7a8e795e16": "origin: test added",
         "6215826790": "file-level fixture: compaction logger debug so 'Compacting' messages are emitted"
       },
-      "relevance": "Live: compaction_enforce_min_threshold LiveUpdate (db/config.cc:1858), consulted by ICS (compaction/incremental_compaction_strategy.cc:362, any-2-in-tier fallback when not enforced) via replica/table.cc:3363; STCS aliases ICS (5bf0c6ddac).",
+      "relevance": "Live: compaction_enforce_min_threshold LiveUpdate (db/config.cc:1978), consulted by ICS (compaction/incremental_compaction_strategy.cc:362, any-2-in-tier fallback when not enforced) via replica/table.cc:3363; STCS aliases ICS (5bf0c6ddac).",
       "duplicates": [
         {
           "path": "test/boost/incremental_compaction_test.cc (sag_test, :224)",
