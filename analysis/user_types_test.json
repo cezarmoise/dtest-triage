@@ -439,6 +439,11 @@
           "path": "test/cqlpy/cassandra_tests/validation/entities/user_types_test.py::testNullsInIntUDT",
           "coverage": "full",
           "note": "Same with int fields."
+        },
+        {
+          "path": "test/cqlpy/cassandra_tests/validation/entities/user_types_test.py::testAlteringUserTypeNestedWithinMap",
+          "coverage": "partial",
+          "note": "Reads whole frozen UDT values with null fields (bound values, inside a map); testNullsIn*UDT only select fields b.a/b.b, while the dtest read the whole value of a CQL literal with null/omitted fields."
         }
       ],
       "decision": "RED",
@@ -721,12 +726,12 @@
       "duplicates": [
         {
           "path": "test/cluster/dtest/auth_test.py::test_type_auth",
-          "coverage": "full",
-          "note": "Same Unauthorized messages for CREATE/ALTER/DROP TYPE on <keyspace ks> without permission, then GRANT and success. Cross-keyspace mirror (ks1/ks2) is generic keyspace-permission resolution."
+          "coverage": "partial",
+          "note": "Same denial messages and grant-then-success for CREATE/ALTER/DROP TYPE, but one keyspace and a user without any grant: doesn't check that a grant on ks1 doesn't apply to ks2."
         }
       ],
-      "decision": "RED",
-      "reason": "scylla test/cluster/dtest/auth_test.py::test_type_auth checks the same check_access paths with identical messages; the second keyspace/user adds no new code path. 3 nodes; 30s in Jenkins window, ~11s after 4bc71af9e5 dropped the sleeps. Note: ignore pattern 'Can't send migration request' is dead (string not in scylla source); final check is driver metadata only.",
+      "decision": "YELLOW",
+      "reason": "Kept in scylla-dtest#8049: removing it would leave a gap: no scylladb test checks that a grant on one keyspace doesn't authorize CREATE/ALTER/DROP TYPE in another keyspace (the test's main scenario). scylla test/cluster/dtest/auth_test.py::test_type_auth checks the same denial messages but with one keyspace and a user without grants; the only cross-keyspace auth test, cqlpy grant_and_revoke_test.py::testCreateTableLikeAuthorize, is xfail (SCYLLADB-5147, SCYLLADB-5231). 3 nodes; 30s in Jenkins window, ~11s after 4bc71af9e5 dropped the sleeps. Note: ignore pattern 'Can't send migration request' is dead (string not in scylla source); final check is driver metadata only.",
       "issues": [
         {
           "kind": "note",
@@ -741,7 +746,11 @@
           "text": "Final drop check is driver metadata only (assert_udt_type)."
         }
       ],
-      "jira": "DTEST-655"
+      "jira": "DTEST-655",
+      "kept": {
+        "pr": 8049,
+        "gap": true
+      }
     },
     "TestUserTypes::test_user_type_isolation": {
       "description": "Single node. Creates UDT in keyspace user_types, then (after USE of user_ks via create_ks) asserts CREATE TABLE referencing frozen<user_types.udt> fails with 'Statement on keyspace user_ks cannot refer to a user type in keyspace user_types' (CASSANDRA-9409).",
