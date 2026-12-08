@@ -2033,7 +2033,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Scenario fully covered by test/cluster/test_raft_ignore_nodes.py::test_raft_remove_ignore_nodes (stricter error matching; dev mode only per test/cluster/test_config.yaml run_in_dev, no release-only code path involved) and the nodetool flag by test/nodetool/test_nodeops.py; 4 params x ~65s. History of flakiness/hang (19b9d8d6b9, scylladb#23456). Note: no data check after removal; _run_removenode_nodetool (update_cluster_layout_tests.py:1522) doesn't itself assert the first call fails.",
+      "reason": "Scenario fully covered by test/cluster/test_raft_ignore_nodes.py::test_raft_remove_ignore_nodes (stricter error matching; dev and sanitize modes per test/cluster/test_config.yaml run_in_dev / run_in_sanitize: *dev_only, no release-only code path involved) and the nodetool flag by test/nodetool/test_nodeops.py; 4 params x ~65s. History of flakiness/hang (19b9d8d6b9; hang scylladb#23456 fixed by scylladb#28572, test unskipped in scylla-dtest#7130). Note: no data check after removal; _run_removenode_nodetool (update_cluster_layout_tests.py:1522) doesn't itself assert the first call fails.",
       "commits": {
         "ef6544879a": "unskip; expected error now \"Rejected removenode operation\" (scylla PR #28572); drop gossip branch",
         "19b9d8d6b9": "skip via require(scylladb#23456) (flaky/hang)",
@@ -2072,9 +2072,14 @@
       "relevance": "Live: removenode rollback after coordinator crash (topology_coordinator.cc:4587 'complete rollback'), ban of removed node.",
       "duplicates": [
         {
-          "path": "test/cluster/test_crash_coordinator_before_streaming.py::test_kill_coordinator_during_removenode",
+          "path": "update_cluster_layout_tests.py::TestUpdateClusterLayoutWithRaftTopology::test_no_garbage_members_left_after_abort_removenode_by_kill_coordinator",
           "coverage": "full",
-          "note": "kill coordinator during removenode, new coordinator elected, rollback, restart, remove again (banned), token ring/group0 consistency; injection, debug/dev only"
+          "note": "param log_message='raft_topology - start streaming' kills the real coordinator mid-streaming like this test, with stress data, release mode too; restarts it immediately instead of waiting for rollback; checks group0/token ring; dtest_full only"
+        },
+        {
+          "path": "test/cluster/test_crash_coordinator_before_streaming.py::test_kill_coordinator_during_removenode",
+          "coverage": "partial",
+          "note": "kill coordinator during removenode, rollback, restart, remove again (banned), token ring/group0 consistency; but crashes before stream_ranges is sent (injection crash_coordinator_before_stream, service/topology_coordinator.cc:5243), not mid-streaming; debug/dev only"
         },
         {
           "path": "test/cluster/test_topology_failure_recovery.py::test_topology_streaming_failure",
@@ -2083,7 +2088,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Same scenario fully covered by test_crash_coordinator_before_streaming.py::test_kill_coordinator_during_removenode (only gap: release mode). Slow (~110s). Note: assumes node1 is the topology coordinator - if not, new_topology_coordinator stays None and .watch_log_for raises AttributeError (update_cluster_layout_tests.py:1650-1658); docstring steps 4/5 (pending checks) not implemented since d6abb9eeed removed the gossip branch (1626-1627); 10000 rows never read back.",
+      "reason": "Same scenario fully covered by update_cluster_layout_tests.py::TestUpdateClusterLayoutWithRaftTopology::test_no_garbage_members_left_after_abort_removenode_by_kill_coordinator[raft_topology - start streaming] (kills the real coordinator mid-streaming, with data, release mode too; then removenode completes or the banned node is removed again, group0/token ring checked; dtest_full only). test/cluster/test_crash_coordinator_before_streaming.py::test_kill_coordinator_during_removenode is partial: crashes the coordinator before stream_ranges is sent (injection crash_coordinator_before_stream), debug/dev only. Slow (~110s). Note: assumes node1 is the topology coordinator - if not, new_topology_coordinator stays None and .watch_log_for raises AttributeError (update_cluster_layout_tests.py:1650-1658); docstring steps 4/5 (pending checks) not implemented since d6abb9eeed removed the gossip branch (1626-1627); 10000 rows never read back.",
       "commits": {
         "d6abb9eeed": "remove dead gossip-mode branches from _kill_node_thread/_do_simple_removenode (Added/Removed leaving-node log waits); raft path unchanged",
         "873b32b28f": "add _prepare_cluster; removenode_4/5 rewritten for raft (abort on start streaming, rollback, ban, re-remove)",
