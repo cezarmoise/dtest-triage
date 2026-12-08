@@ -1438,14 +1438,26 @@
       "duplicates": [
         {
           "path": "test/cluster/test_data_resurrection_after_cleanup.py::test_data_resurrection_after_cleanup",
-          "coverage": "full",
-          "note": "same scenario: bootstrap node2, cleanup node1, delete, compact node2 (gc_grace 0), decommission node2, check no resurrection; plus injection major_compaction_before_cleanup (scylla f07c233ad5); skipped in release mode"
+          "coverage": "partial",
+          "note": "same steps, but test/cluster keyspaces are on tablets (test_config.yaml tablets_mode_for_new_keyspaces: enabled) and it doesn't opt out, so cleanup returns early (api/tasks.cc force_keyspace_cleanup: 'does not support cleanup') and the major_compaction_before_cleanup injection never fires; skipped in release"
+        },
+        {
+          "path": "cleanup_test.py::TestCleanup::test_cluster_cleanup_no_resurrection",
+          "coverage": "partial",
+          "note": "vnode cleanup + no resurrection (gating), but ends with removenode, so nothing streams back from the leaving node"
         }
       ],
-      "decision": "RED",
-      "reason": "Same scenario fully covered by test/cluster/test_data_resurrection_after_cleanup.py::test_data_resurrection_after_cleanup (add node, cleanup, delete, purge on new node, decommission, verify no resurrection), which also checks surviving rows. Only gap: scylla test is skipped in release mode.",
+      "decision": "GREEN",
+      "reason": "Per Evgeniy Naydanov (enaydanov) https://github.com/scylladb/scylla-dtest/pull/8050#pullrequestreview-6239758320: the scylla test doesn't cover it: test/cluster runs it on tablets, where cleanup returns early and its injection never fires, while this test runs in the no-tablets gating job, so node1.cleanup() is a real vnode cleanup before node2 streams its ranges back on decommission, in release too. cleanup_test.py::TestCleanup::test_cluster_cleanup_no_resurrection is the closest dtest but ends with removenode.",
       "issues": [],
-      "jira": "DTEST-846"
+      "jira": "DTEST-846",
+      "review": {
+        "by": "Evgeniy Naydanov (enaydanov)",
+        "url": "https://github.com/scylladb/scylla-dtest/pull/8050#pullrequestreview-6239758320",
+        "date": "2026-12-08",
+        "pr": 8050,
+        "verdict": "keep"
+      }
     },
     "TestUpdateClusterLayout::test_simple_decommission_node_while_adding_info": {
       "description": "1 dc, rack1: 1 node, rack2: 2 nodes; RF 1 or 2 with 2000 rows. A background thread inserts 2000 more rows and asserts SELECT count == 4000 while node2 (rack2) is decommissioned; afterwards asserts 4000 rows and reads every key at CL=ONE/TWO. Guards no write loss during decommission.",
