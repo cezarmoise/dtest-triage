@@ -1,6 +1,6 @@
 {
   "file": "cql_additional_tests.py",
-  "analyzed_at": "2026-11-23",
+  "analyzed_at": "2026-12-08",
   "scylla_rev": "539a04e991",
   "dtest_rev": "4e5a30f7e996cb353c3bc69167ad12bab2071496",
   "tests": {
@@ -4714,8 +4714,18 @@
       "duplicates": [
         {
           "path": "test/cqlpy/cassandra_tests/validation/entities/secondary_index_test.py::testNamelessIndex",
+          "coverage": "partial",
+          "note": "explicit port: nameless CREATE INDEX, same inserts, SELECT before/after flush, DROP INDEX %s_birth_year_idx (single node); but its post-DROP assert_invalid queries a literal 'users' table that doesn't exist, so it can't fail"
+        },
+        {
+          "path": "test/cqlpy/cassandra_tests/validation/entities/secondary_index_test.py::testIndexOnFrozenUDT",
           "coverage": "full",
-          "note": "explicit port: nameless CREATE INDEX, same inserts, SELECT before/after flush, DROP INDEX %s_birth_year_idx (single node)"
+          "note": "nameless CREATE INDEX ON %s (v), waits for default name <table>_v_idx, queries via the index, DROP INDEX by that name, then asserts the query fails with ALLOW FILTERING (single node, all modes)"
+        },
+        {
+          "path": "test/cqlpy/test_dtest.py::test_smoke_index_statements",
+          "coverage": "partial",
+          "note": "named index: query via index, DROP INDEX, then the same query is InvalidRequest"
         },
         {
           "path": "test/cqlpy/test_secondary_index.py::test_create_unnamed_index_when_its_name_is_taken",
@@ -4729,7 +4739,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Core scenario (nameless index name + DROP INDEX) fully covered by cqlpy secondary_index_test.py::testNamelessIndex; only extra is 4-node cluster, added for scylla#8207 (closed) and not otherwise asserted. Slowest of chunk (~20s). Note: refs closed issues #8207 and #21575; commit message itself says the SELECT check is pointless (3f18c02412).",
+      "reason": "Core scenario (default index name + DROP INDEX + query invalid afterwards) fully covered by cqlpy secondary_index_test.py::testIndexOnFrozenUDT (testNamelessIndex is the explicit port, but its post-DROP check queries a nonexistent 'users' table); only extra is 4-node cluster, added for scylla#8207 (closed) and not otherwise asserted. Slowest of chunk (~20s). Note: refs closed issues #8207 and #21575; commit message itself says the SELECT check is pointless (3f18c02412).",
       "issues": [
         {
           "kind": "note",
@@ -5732,22 +5742,33 @@
         {
           "path": "scylla-dtest repair_additional_test.py::TestRepairAdditional::test_repair_cell_update",
           "coverage": "full",
-          "note": "update a cell with one replica down, repair, verify the stale replica gets the new value (_repair_cell_update_test)"
+          "note": "update a cell with one replica down, repair, verify the stale replica gets the new value (_repair_cell_update_test); same create_ks default (follows the job's tablets/vnodes), runs in the same jobs; hinted handoff disabled there"
         },
         {
           "path": "scylla-dtest repair_test.py::TestRepair::test_simple_sequential_repair",
           "coverage": "partial",
           "note": "missing row (not stale cell) repaired to a replica"
+        },
+        {
+          "path": "test/cluster/test_read_repair.py::test_incremental_read_repair",
+          "coverage": "partial",
+          "note": "digest mismatch + read repair of diverged replicas, but CL=ALL, RF=2, tablets only; no null-column QUORUM read"
         }
       ],
-      "decision": "RED",
-      "reason": "Slow (~74s) + redundant: actual behavior (repair syncs a stale cell to a replica) covered by repair_additional_test.py::TestRepairAdditional::test_repair_cell_update (same stop-replica/update/repair/verify flow); the quorum/digest/null scenario in the name and docstring (PR 2066) is never tested (all reads CL=ONE). Note: docstring says 789/read_repair but test writes 768 and uses nodetool repair.",
+      "decision": "YELLOW",
+      "reason": "What it actually checks (repair syncs a stale cell to a replica) is covered by repair_additional_test.py::TestRepairAdditional::test_repair_cell_update, but the claimed scenario (QUORUM digest read with nulls + read repair, PR 2066) is never tested here (all reads CL=ONE) and only partly elsewhere (test/cluster/test_read_repair.py::test_incremental_read_repair: CL=ALL, tablets only); a bug never makes RED. Slow (~74s). Bug: name/docstring claim QUORUM read repair, test uses CL=ONE + nodetool repair. Bug: hinted handoff left on, so v3=768 can reach node1 via hints, not repair (cql_additional_tests.py:421-427). Note: docstring says 789 but test writes 768.",
       "issues": [
         {
           "kind": "bug",
           "tag": "wrong-scenario",
           "ref": "",
           "text": "Name/docstring claim QUORUM digest read with nulls + read repair; all reads CL=ONE and nodetool repair used instead."
+        },
+        {
+          "kind": "bug",
+          "tag": "weak-check",
+          "ref": "cql_additional_tests.py:421-427",
+          "text": "Hinted handoff left on: node2 can replay the v3=768 hint to node1 on restart, so the final assert passes without repair."
         },
         {
           "kind": "note",
@@ -5905,8 +5926,8 @@
       "duplicates": [
         {
           "path": "test/cluster/test_tablets2.py::test_scans",
-          "coverage": "full",
-          "note": "3 nodes, RF=1, 100 keys, asserts SELECT count(*) and SELECT * return all rows (superset, tablets)"
+          "coverage": "partial",
+          "note": "3 nodes, RF=1, 100 keys, asserts SELECT count(*) and SELECT * return all rows; tablets only (tablets = {'initial': 8}), while the dtest also runs on vnodes (next-dtest-consistent-topology), where range splitting by vnode token ranges differs"
         },
         {
           "path": "paging_test.py (dtest)",
@@ -5914,8 +5935,8 @@
           "note": "many multi-node full-scan tests (RF=3)"
         }
       ],
-      "decision": "RED",
-      "reason": "Weak assertion (row count of 2 rows) of a Cassandra-1337 range-slice regression; multi-node RF=1 full scan covered by test/cluster/test_tablets2.py::test_scans (stronger) and exercised by many dtests. Costs a 2-node cluster (~9.3s).",
+      "decision": "YELLOW",
+      "reason": "Multi-node RF=1 full scan is covered only on tablets by test/cluster/test_tablets2.py::test_scans (forces tablets; the dtest also runs on vnodes in next-dtest-consistent-topology, where the coordinator splits the scan by vnode ranges); paging_test.py dtests scan with RF=3, not RF=1 across nodes. Weak assertion (2-row count) of a CASSANDRA-1337 regression, ~9.3s. Note: only the row count is asserted.",
       "issues": [
         {
           "kind": "note",
@@ -8050,8 +8071,8 @@
       "duplicates": [
         {
           "path": "test/cqlpy/test_native_functions.py::test_selector_mintimeuuid_64bit",
-          "coverage": "full",
-          "note": "same query mintimeuuid(writetime(g)); xfail(#14319) because scylla rejects it - i.e. documents the same rejection"
+          "coverage": "partial",
+          "note": "same query mintimeuuid(writetime(g)), but non-strict xfail(#14319) and the earlier mintimeuuid(g) statement already raises, so the writetime query never runs and no rejection is asserted"
         },
         {
           "path": "test/cqlpy/test_cql_query.py::test_time_uuid_fcts_result",
@@ -8059,8 +8080,8 @@
           "note": "arg type validation of mintimeuuid/maxtimeuuid/todate"
         }
       ],
-      "decision": "RED",
-      "reason": "Slow (13s, 3 nodes, 300 inserts) and redundant: query is now rejected at prepare by type check (dtest 082bad2b6d), so #5552 overflow path (fixed 1078c86af9) is unreachable; rejection covered by test/cqlpy/test_native_functions.py::test_selector_mintimeuuid_64bit. Note: subtest names typo 'qith/coloumn'; loop over rack_num*nodes_per_rack leftovers (cql_additional_tests.py:303-310); no explicit node-up check.",
+      "decision": "YELLOW",
+      "reason": "The #5552 overflow path (fixed 1078c86af9) is unreachable: since scylla b7bbcdd178 the query is rejected at prepare (prepare_column_mutation_attribute, cql3/expr/prepare_expr.cc:1643; dtest 082bad2b6d adapted the match), but no scylla test asserts that rejection: test/cqlpy/test_native_functions.py::test_selector_mintimeuuid_64bit is a non-strict xfail that stops at mintimeuuid(g) before the writetime query; test_selector_mintimeuuid only checks an int column. Slow (13s, 3 nodes, 300 inserts). Note: subtest names typo 'qith/coloumn'; loop over rack_num*nodes_per_rack leftovers (cql_additional_tests.py:303-310); no explicit node-up check.",
       "issues": [
         {
           "kind": "note",

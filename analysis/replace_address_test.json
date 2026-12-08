@@ -13,12 +13,12 @@
       "duplicates": [
         {
           "path": "test/cluster/test_replace_alive_node.py::test_replacing_alive_node_fails",
-          "coverage": "full",
-          "note": "tries replacing each alive node (incl. topology coordinator) and expects 'the topology coordinator rejected request to join the cluster'."
+          "coverage": "partial",
+          "note": "tries replacing each alive node (incl. topology coordinator) and expects 'the topology coordinator rejected request to join the cluster'; but test_replace_alive_node is run_in_dev only (test/cluster/test_config.yaml), never release, where this dtest runs"
         }
       ],
-      "decision": "RED",
-      "reason": "Fully covered by test/cluster/test_replace_alive_node.py::test_replacing_alive_node_fails (stronger: every node incl. coordinator). Note: rbo param irrelevant (fails before streaming), so both param ids run the identical scenario.",
+      "decision": "YELLOW",
+      "reason": "Partial overlap only: test/cluster/test_replace_alive_node.py::test_replacing_alive_node_fails checks the same rejection (stronger: every node incl. coordinator) but is run_in_dev only (test/cluster/test_config.yaml), so in release, where this dtest runs, nothing else covers it. Note: rbo param irrelevant (fails before streaming), so both param ids run the identical scenario.",
       "commits": {
         "d12cf3fe44": "dropped gossip-topology branch; expected log/messages now raft-only.",
         "056f5dc7a8": "formatting",
@@ -278,22 +278,22 @@
       "duplicates": [
         {
           "path": "test/cluster/test_replace.py::test_replace_different_ip",
-          "coverage": "full",
-          "note": "replace with different IP; checks ring/group0 consistency, peers, replaced IP gone from alive/down endpoints."
+          "coverage": "partial",
+          "note": "replace with different IP; checks ring/group0 consistency, peers, replaced IP gone from alive/down endpoints; but creates no keyspace (and test/cluster defaults to tablets), so no user data is synced: misses the vnode replace data sync (storage_service.cc:5137) this dtest's RF=3 ks gets in next-dtest-consistent-topology"
         },
         {
           "path": "test/cluster/test_replace.py::test_replace_different_ip_using_host_id",
-          "coverage": "full",
-          "note": "same, by host id."
+          "coverage": "partial",
+          "note": "same, by host id; but creates no keyspace (and test/cluster defaults to tablets), so no user data is synced: misses the vnode replace data sync (storage_service.cc:5137) this dtest's RF=3 ks gets in next-dtest-consistent-topology"
         },
         {
           "path": "replace_address_test.py::TestReplaceAddress::test_replace_stopped_node",
           "coverage": "full",
-          "note": "diff-IP replace with token migration + data checks (_replace_node_test)."
+          "note": "diff-IP replace by host id with token migration + data checks (_replace_node_test), RF=3 data; same jobs (next-dtest-consistent-topology vnodes, next-dtest-tablets), both RBNO settings (init_cluster)"
         }
       ],
       "decision": "RED",
-      "reason": "Slow (93s) and redundant: diff-IP replace + token check is done by test_replace_stopped_node/test_replace_shutdown_node in this file and test/cluster/test_replace.py::test_replace_different_ip*. Note: rbo_status param is ignored (test calls cluster.populate directly, not init_cluster), so both param ids are identical runs; inserted data is never read back.",
+      "reason": "Slow (93s) and redundant: test_replace_stopped_node/test_replace_shutdown_node in this file do the same diff-IP replace with RF=3 data + token check (plus data reads) in the same vnodes and tablets jobs; test/cluster/test_replace.py::test_replace_different_ip* are only partial (no user keyspace, tablets default). Note: rbo_status param is ignored (test calls cluster.populate directly, not init_cluster), so both param ids are identical runs; inserted data is never read back.",
       "commits": {
         "8a0b5006fc": "3-rack layout {r1:2,r2:2,r3:1}; replacing node in replaced node's rack.",
         "d12cf3fe44": "dropped gossip-topology branch; expected log/messages now raft-only.",
@@ -342,19 +342,24 @@
       "relevance": "Same-IP replace is live.",
       "duplicates": [
         {
-          "path": "test/cluster/test_replace.py::test_replace_reuse_ip",
+          "path": "replace_address_test.py::TestReplaceAddress::test_replace_node_same_ip_take_write",
           "coverage": "full",
-          "note": "same-IP replace with writes during replace and data verification."
+          "note": "same 5-node {r1:2,r2:2,r3:1} cluster and RF=3 ks.cf, stops node5, clears it and replaces it with the same IP + host id (cluster.populate, default RBNO), waits for the data sync to finish, plus writes during the replace; same jobs (next-dtest-consistent-topology vnodes, next-dtest-tablets)"
+        },
+        {
+          "path": "test/cluster/test_replace.py::test_replace_reuse_ip",
+          "coverage": "partial",
+          "note": "same-IP replace with writes during replace and data verification; but its ks is a tablets keyspace (RandomTables without enable_tablets, test/cluster tablets default): misses the vnode replace data sync (storage_service.cc:5137) of next-dtest-consistent-topology"
         },
         {
           "path": "test/cluster/test_replace.py::test_replace_reuse_ip_using_host_id",
-          "coverage": "full",
-          "note": "same-IP replace by host id."
+          "coverage": "partial",
+          "note": "same-IP replace by host id; but creates no keyspace (tablets default), so no user data is synced: misses the vnode replace data sync of next-dtest-consistent-topology"
         },
         {
           "path": "test/cluster/test_replace_with_same_ip_twice.py::test_replace_with_same_ip_twice",
-          "coverage": "full",
-          "note": "same-IP replace twice."
+          "coverage": "partial",
+          "note": "same-IP replace twice; but creates no keyspace (tablets default), so no user data is synced: misses the vnode replace data sync of next-dtest-consistent-topology"
         },
         {
           "path": "repair_based_node_operations_test.py::TestRepairBasedNodeOperations::test_replace_node_after_cluster_restart",
@@ -363,7 +368,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Fully covered by test/cluster/test_replace.py::test_replace_reuse_ip(_using_host_id) and test_replace_with_same_ip_twice.py, which assert more. Note: no assertions beyond startup; rbo_status param ignored (no init_cluster), so both param ids are identical 93s runs.",
+      "reason": "Redundant: test_replace_node_same_ip_take_write in this file runs the same setup and same-IP replace in the same vnodes and tablets jobs and asserts more (data sync completes, writes reach the replacing node); test/cluster/test_replace.py::test_replace_reuse_ip(_using_host_id) and test_replace_with_same_ip_twice.py are only partial (tablets or no user keyspace). Note: no assertions beyond startup; rbo_status param ignored (no init_cluster), so both param ids are identical 93s runs.",
       "commits": {
         "c3d9db24d6": "closed_error ignore regex accepts both exception formats.",
         "056f5dc7a8": "formatting",
@@ -1052,17 +1057,22 @@
       "duplicates": [
         {
           "path": "repair_based_node_operations_test.py::TestRepairBasedNodeOperations::test_replace_node_after_cluster_restart",
-          "coverage": "full",
-          "note": "kill all, restart others, replace dead node by host id (same IP, rbno), with schema/data and status checks; 48 runs 100% pass"
+          "coverage": "partial",
+          "note": "kill all, restart others, replace dead node by host id (same IP) with schema/data and status checks, vnodes ([3],[4]) and tablets ([4]) in the same jobs; but RBNO hardcoded on, while this test's rbo_disabled param (init_cluster) takes the streaming replace branch (storage_service.cc:5137) in next-dtest-consistent-topology"
         },
         {
           "path": "repair_based_node_operations_test.py::TestRepairBasedNodeOperations::test_ignore_dead_nodes_for_replace_option_multi_rack",
           "coverage": "partial",
           "note": "replace after cluster restart with more dead nodes"
+        },
+        {
+          "path": "replace_address_test.py::TestReplaceAddress::test_replace_stopped_node",
+          "coverage": "partial",
+          "note": "streaming-based (rbo_disabled) replace by host id with data, same jobs, but without the full cluster restart"
         }
       ],
-      "decision": "RED",
-      "reason": "Original scylladb#4325 mechanism is gossip-topology-only (removed: scylla ed52d1a292, d35b83bec8); scenario covered with stronger checks by repair_based_node_operations_test.py::test_replace_node_after_cluster_restart. Note: no assertions beyond node4 startup (replace_address_test.py:333-344), no data written.",
+      "decision": "YELLOW",
+      "reason": "Original scylladb#4325 mechanism is gossip-topology-only (removed: scylla ed52d1a292, d35b83bec8), but replace after a full cluster restart is live behavior; repair_based_node_operations_test.py::test_replace_node_after_cluster_restart covers it with stronger checks only with RBNO on, so the rbo_disabled run (streaming replace, vnodes job) has no full duplicate. Note: no assertions beyond node4 startup (replace_address_test.py:333-344), no data written.",
       "issues": [
         {
           "kind": "note",
@@ -1074,7 +1084,7 @@
       "jira": "DTEST-840"
     }
   },
-  "analyzed_at": "2026-10-28",
+  "analyzed_at": "2026-12-08",
   "scylla_rev": "539a04e991",
   "dtest_rev": "4e5a30f7e996cb353c3bc69167ad12bab2071496"
 }

@@ -260,18 +260,18 @@
       "duplicates": [
         {
           "path": "cdc_test.py::TestCdc::test_simple_cdc_with_preimage",
-          "coverage": "full",
-          "note": "same simple_cdc_template (1 writer, preimage branch dead), next_gating"
+          "coverage": "partial",
+          "note": "same simple_cdc_template, next_gating, but 1 writer writing each key once with preimage on (weaker than this test's 10 writers on overlapping keys)"
         },
         {
           "path": "cdc_test.py::TestCdc::test_add_field_with_cdc",
           "coverage": "full",
-          "note": "schema_change_template = simple_cdc_template + one ALTER on unused column; gating with tablets+consistent-topology"
+          "note": "schema_change_template = simple_cdc_template (10 writers, no preimage) + one ALTER on unused column; gating on vnodes (next-dtest-consistent-topology) and tablets (next-dtest-tablets), like this test's dtest-release-with-raft (vnodes) / dtest-release (tablets)"
         },
         {
           "path": "cdc_test.py::TestCdc::test_cluster_expansion_with_cdc",
-          "coverage": "full",
-          "note": "same setup/checks plus bootstrap (vnodes)"
+          "coverage": "partial",
+          "note": "same setup/checks plus bootstrap, but required_features('!tablets') (vnodes only); this test also runs on tablets (dtest-release; dtest-release-with-raft is vnodes)"
         },
         {
           "path": "test/cqlpy/test_cdc.py::test_cdc_log_entries_use_cdc_streams",
@@ -280,7 +280,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Slow (~48s, 76 runs) and redundant: identical flow and assertions are run by gating dtests test_add_field_with_cdc/test_remove_field_with_cdc (simple template + an irrelevant ALTER) and test_simple_cdc_with_preimage (same template). If one simple test is kept, prefer this one over _with_preimage (10 writers with overlapping keys vs dead preimage check). Stats pre-date 4be3f1bfca/78b71a989f (2026-11-01: 5s windows, lower ring_delay), so runtimes will drop; new asserts fix no recorded issue. Note: run_writes_with_counting (cdc_test.py ~L645) tolerates InvalidRequest 'cdc: attempted to get a stream from an earlier generation...' - message removed from scylla in 330a37b5c9 (2024-01-23, writes to previous gens allowed) -> dead branch.",
+      "reason": "Slow (~48s, 76 runs) and redundant: identical flow and assertions (10 writers, no preimage) are run by gating dtests test_add_field_with_cdc/test_remove_field_with_cdc (simple template + an irrelevant ALTER) on both vnodes and tablets, as this test runs (dtest-release-with-raft / dtest-release); test_simple_cdc_with_preimage (1 writer) and vnode-only test_cluster_expansion_with_cdc are partial. If one simple test is kept, prefer this one over _with_preimage (10 writers with overlapping keys vs dead preimage check). Stats pre-date 4be3f1bfca/78b71a989f (2026-11-01: 5s windows, lower ring_delay), so runtimes will drop; new asserts fix no recorded issue. Note: run_writes_with_counting (cdc_test.py ~L645) tolerates InvalidRequest 'cdc: attempted to get a stream from an earlier generation...' - message removed from scylla in 330a37b5c9 (2024-01-23, writes to previous gens allowed) -> dead branch.",
       "issues": [
         {
           "kind": "note",
@@ -575,24 +575,34 @@
       "relevance": "Live: CDC preimage (cdc/log.cc pre_image handling) with vnodes and tablets.",
       "duplicates": [
         {
-          "path": "cdc_test.py::TestCdc::test_add_field_with_cdc",
+          "path": "cdc_test.py::TestCdc::test_add_field_with_cdc_and_preimage",
           "coverage": "full",
-          "note": "next_gating; schema_change_template = same setup/invariants with 10 writers on overlapping keys (stronger) + irrelevant ALTER"
+          "note": "schema_change_template with_preimage=True: same setup, generation check, 1-writer preimage writes and invariants + irrelevant ALTER; runs on tablets (dtest-release) and vnodes (dtest-release-with-raft), like this test's two gating jobs; YELLOW"
+        },
+        {
+          "path": "cdc_test.py::TestCdc::test_remove_field_with_cdc_and_preimage",
+          "coverage": "full",
+          "note": "same as above with DROP c (RED)"
+        },
+        {
+          "path": "cdc_test.py::TestCdc::test_add_field_with_cdc",
+          "coverage": "partial",
+          "note": "next_gating; schema_change_template = same setup/invariants with 10 writers on overlapping keys (stronger) + irrelevant ALTER; no preimage, so the CDC write path skips the preimage read-before-write this test runs"
         },
         {
           "path": "cdc_test.py::TestCdc::test_remove_field_with_cdc",
-          "coverage": "full",
-          "note": "next_gating; same as above"
+          "coverage": "partial",
+          "note": "next_gating; same as above; no preimage, so the CDC write path skips the preimage read-before-write this test runs"
         },
         {
           "path": "cdc_test.py::TestCdc::test_simple_cdc",
-          "coverage": "full",
-          "note": "same template, 10 writers (already RED)"
+          "coverage": "partial",
+          "note": "same template, 10 writers (already RED); no preimage, so the CDC write path skips the preimage read-before-write this test runs"
         },
         {
           "path": "test/cqlpy/test_cdc.py::test_cdc_with_lwt_preimage",
-          "coverage": "full",
-          "note": "preimage table, inserts of new keys only, asserts no preimage rows - the only preimage property this dtest actually checks"
+          "coverage": "partial",
+          "note": "single node, preimage table, new keys only, asserts no preimage rows - but via LWT inserts (IF NOT EXISTS), not plain writes"
         },
         {
           "path": "test/boost/cdc_test.cc::test_pre_post_image_logging",
@@ -601,7 +611,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Redundant and weaker than gating siblings: with preimage, run_writes_with_counting uses 1 writer writing each key once (cdc_test.py L606-608, L638/L653), so check_preimage's len(writes)>1 branch (L689-697) never runs and one-stream-per-partition/ordering checks are trivial; the multi-node invariants are covered by gating test_add_field_with_cdc/test_remove_field_with_cdc (10 writers), preimage-on-new-row by test/cqlpy/test_cdc.py::test_cdc_with_lwt_preimage. ~56s x2 params in gating. Stats pre-date 4be3f1bfca/78b71a989f (2026-11-01: 5s windows, lower ring_delay), so runtimes will drop; new asserts fix no recorded issue. Bug: preimage check dead (never overwrites rows). Note: run_writes_with_counting tolerates 'cdc: attempted to get a stream from an earlier generation' InvalidRequest, message removed from scylla in 330a37b5c9 -> dead branch. If simple CDC coverage must stay, keep test_simple_cdc instead (or fix this one to overwrite keys).",
+      "reason": "Redundant: test_add_field_with_cdc_and_preimage (schema_change_template with_preimage=True: same setup, same 1-writer preimage writes and invariants + an irrelevant ALTER) runs on tablets (dtest-release) and vnodes (dtest-release-with-raft), the same conditions as this test's gating jobs; non-preimage siblings (test_add_field_with_cdc, test_simple_cdc) skip the preimage write path and cqlpy test_cdc_with_lwt_preimage uses LWT, so those are partial. With preimage, run_writes_with_counting uses 1 writer writing each key once (cdc_test.py L606-608, L638/L653), so check_preimage's len(writes)>1 branch (L689-697) never runs. ~56s x2 params in gating. Stats pre-date 4be3f1bfca/78b71a989f (2026-11-01: 5s windows, lower ring_delay), so runtimes will drop. Bug: preimage check dead (never overwrites rows). The claimed preimage-on-overwrite content is covered by test/boost/cdc_test.cc::test_pre_post_image_logging (asserts pre_image values after 10 overwrites, runs in release). Note: run_writes_with_counting tolerates 'cdc: attempted to get a stream from an earlier generation' InvalidRequest, message removed from scylla in 330a37b5c9 -> dead branch.",
       "issues": [
         {
           "kind": "bug",
@@ -679,7 +689,7 @@
       ]
     }
   },
-  "analyzed_at": "2026-11-02",
+  "analyzed_at": "2026-12-08",
   "scylla_rev": "539a04e991",
   "dtest_rev": "4e5a30f7e996cb353c3bc69167ad12bab2071496"
 }

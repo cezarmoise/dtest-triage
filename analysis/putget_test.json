@@ -1,6 +1,6 @@
 {
   "file": "putget_test.py",
-  "analyzed_at": "2026-10-20",
+  "analyzed_at": "2026-12-08",
   "scylla_rev": "539a04e991",
   "dtest_rev": "4e5a30f7e996cb353c3bc69167ad12bab2071496",
   "tests": {
@@ -26,7 +26,7 @@
         {
           "path": "dtest:internode_ssl_test.py::TestInternodeSSL::test_putget_with_internode_ssl_without_compression",
           "coverage": "full",
-          "note": "Same tools.data.putget helper, compression=None, 4 nodes/2 racks RF=2, no SSL/compression; 6 more internode_ssl_test putget variants + native_transport_ssl_test call putget too."
+          "note": "Same tools.data.putget helper, compression=None, 4 nodes/2 racks RF=2, no SSL/compression; 6 more internode_ssl_test putget variants + native_transport_ssl_test call putget too. Same conditions: both gating jobs (tablets and vnodes), release; plain CQL write/flush/read path."
         },
         {
           "path": "dtest:native_transport_ssl_test.py::TestNativeTransportSSL::*",
@@ -213,13 +213,18 @@
           "note": "4 nodes RF=2 putget: does involve non-replica coordinators for some keys."
         },
         {
-          "path": "dtest: many tests using insert_c1c2/query_c1c2 at QUORUM (e.g. consistency_test.py)",
+          "path": "consistency_test.py::TestAvailability::test_simple_strategy",
           "coverage": "full",
-          "note": "Plain QUORUM insert/read of c1c2 keys is ubiquitous."
+          "note": "What this test actually checks: 3 nodes RF=3, QUORUM write + QUORUM read of 100 rows through one node (consistency_test.py:298), then with nodes down. Same gating jobs (tablets and vnodes), release; plain read path."
+        },
+        {
+          "path": "update_cluster_layout_tests.py::TestUpdateClusterLayout::test_add_new_node_while_adding_data",
+          "coverage": "full",
+          "note": "The claimed non-local read: [1-*] params write and read 4000 keys at ONE through node1 with RF=1 on 3-4 nodes (update_cluster_layout_tests.py:801-845), so most reads go to a non-replica coordinator. Same gating jobs (tablets and vnodes), release."
         }
       ],
       "decision": "RED",
-      "reason": "Bug: since 4cd9bd2b84 (PR #5674) RF=3 on 3 nodes, so no read is non-local; docstring and comment 'since RF=2' at putget_test.py:62,70 are false. Remaining check (1000 QUORUM insert/read) is low-value and covered by many dtests using insert_c1c2/query_c1c2. Note: class fixture sets start_rpc=true, dead config (scylla db/config.cc:1288 start_rpc value_status::Unused; Thrift removed, dtest b9ffbff236 left fixture). Note: unused imports binascii/sys/time/retry_till_success (putget_test.py:1-20, leftovers of Thrift/wide_slice removal 956ef94e14, b9ffbff236).",
+      "reason": "Bug: since 4cd9bd2b84 (PR #5674) RF=3 on 3 nodes, so no read is non-local; docstring and comment 'since RF=2' at putget_test.py:62,70 are false. The claimed non-local read is covered by update_cluster_layout_tests.py::TestUpdateClusterLayout::test_add_new_node_while_adding_data[1-*] (RF=1 on 3-4 nodes, 4000 keys read through node1), and the remaining check (QUORUM insert/read with RF=3) by consistency_test.py::TestAvailability::test_simple_strategy, both in the same gating jobs. Note: class fixture sets start_rpc=true, dead config (scylla db/config.cc:1288 start_rpc value_status::Unused; Thrift removed, dtest b9ffbff236 left fixture). Note: unused imports binascii/sys/time/retry_till_success (putget_test.py:1-20, leftovers of Thrift/wide_slice removal 956ef94e14, b9ffbff236).",
       "issues": [
         {
           "kind": "bug",

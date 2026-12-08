@@ -1,6 +1,6 @@
 {
   "file": "compaction_additional_test.py",
-  "analyzed_at": "2026-12-02",
+  "analyzed_at": "2026-12-08",
   "scylla_rev": "539a04e991",
   "dtest_rev": "4e5a30f7e996cb353c3bc69167ad12bab2071496",
   "tests": {
@@ -142,7 +142,7 @@
         {
           "path": "test/cqlpy/test_compaction.py::test_flush_drops_deleted_rows",
           "coverage": "full",
-          "note": "Translation of the one-node sibling (removed from dtest in 0b91cf02d): flush of a memtable with rows + deletions writes only the deletions, checked via mutation_fragments."
+          "note": "Translation of the one-node sibling (removed from dtest in 0b91cf02d): flush of a memtable with rows + deletions writes only the deletions, checked via mutation_fragments. Same conditions: memtable flush compaction is node-local (same path on tablets and vnodes); cqlpy has no run_in_/skip_in_release limits, so it runs in release."
         },
         {
           "path": "test/boost/memtable_test.cc::memtable_flush_compresses_mutations",
@@ -205,8 +205,8 @@
       "duplicates": [
         {
           "path": "resharding_test.py::TestReshardingTombstonesSingleNode::test_disable_tombstone_removal_during_reshard",
-          "coverage": "full",
-          "note": "Same docstring/flow (insert, delete, gc, compaction, restart with more smp, no resurrection, major removes tombstones) for 4 strategies incl. STCS, smp 2->4, stricter asserts (numfound>0 unconditional, waits for 'Resharded' log). !tablets, runs in dtest-release-with-raft (76 runs, 100%)."
+          "coverage": "partial",
+          "note": "Same docstring/flow (insert, delete, gc, compaction, restart with more smp, no resurrection, major removes tombstones) for 4 strategies incl. STCS, smp 2->4, stricter asserts (numfound>0 unconditional, waits for 'Resharded' log). !tablets, runs in dtest-release-with-raft (76 runs, 100%). Vnodes only (!tablets, scylladb/scylladb#16739), dtest-release-with-raft: misses the dtest's next-dtest-tablets run (restart with smp 1->2 on tablets, no resurrection, tombstone purge)."
         },
         {
           "path": "test/boost/sstable_resharding_test.cc::sstable_resharding_test",
@@ -214,8 +214,8 @@
           "note": "Unit-level resharding correctness."
         }
       ],
-      "decision": "RED",
-      "reason": "Superseded by resharding_test.py::TestReshardingTombstonesSingleNode::test_disable_tombstone_removal_during_reshard (same scenario, 4 strategies, stronger asserts); only caveat: that test is not next_gating. Bug: 'assert numfound <= keys' is near-vacuous and the >0 check is skipped when >=2 compactions ran (compaction_additional_test.py:219-221). Note: with tombstone_gc immediate (068022d716) the gc_grace sleeps are meaningless; docstring step 8 (insert 100 more keys) not implemented.",
+      "decision": "YELLOW",
+      "reason": "Resharding with tombstones is covered on vnodes by resharding_test.py::TestReshardingTombstonesSingleNode::test_disable_tombstone_removal_during_reshard (same flow, 4 strategies, stronger asserts; release, not next_gating), but that test is !tablets: the dtest's next-dtest-tablets run (restart with smp 1->2 on tablets, which reshards nothing, scylladb/scylladb#16739; no resurrection; tombstones purged by major) has no duplicate, so partial overlap only. Bug: 'assert numfound <= keys' is near-vacuous and the >0 check is skipped when >=2 compactions ran (compaction_additional_test.py:219-221). Note: with tombstone_gc immediate (068022d716) the gc_grace sleeps are meaningless; docstring step 8 (insert 100 more keys) not implemented.",
       "issues": [
         {
           "kind": "bug",
@@ -1341,7 +1341,7 @@
         {
           "path": "test/boost/sstable_compaction_test.cc::test_twcs_interposer_on_memtable_flush_split",
           "coverage": "full",
-          "note": "Rows over 10 windows in one memtable -> flush produces 10 sstables (one per window); _no_split variant checks single window."
+          "note": "Rows over 10 windows in one memtable -> flush produces 10 sstables (one per window); _no_split variant checks single window. Same conditions: node-local flush path (tablets/vnodes alike); boost sstable_compaction_test has no mode limits, runs in release."
         },
         {
           "path": "test/boost/mutation_writer_test.cc::test_timestamp_based_splitting_mutation_writer",
@@ -1385,7 +1385,7 @@
         {
           "path": "compaction_additional_test.py::TestTimeWindowDataSegregation::test_streaming_on_rebuild_multidc",
           "coverage": "full",
-          "note": "Same rebuild -> REST off-strategy -> _check_sstable_timestamps flow (vnodes, rebuild of new dc), ~43s vs ~98s."
+          "note": "Same rebuild -> REST off-strategy -> _check_sstable_timestamps flow (vnodes, rebuild of new dc), ~43s vs ~98s. Same conditions: both vnodes only (skip_if tablets / !tablets), same job next-dtest-consistent-topology, release."
         },
         {
           "path": "compaction_additional_test.py::TestTimeWindowDataSegregation::test_data_is_segregated_during_off_strategy",
@@ -1431,12 +1431,12 @@
         {
           "path": "test/boost/sstable_compaction_test.cc::twcs_reshape_with_disjoint_set_test",
           "coverage": "full",
-          "note": "Block added by 299ffb1e1a: 64 sstables in one bucket, intermixed small/big, asserts reshape job is the 32 small ones (strict and relaxed)."
+          "note": "Block added by 299ffb1e1a: 64 sstables in one bucket, intermixed small/big, asserts reshape job is the 32 small ones (strict and relaxed). Same conditions: reshape job selection is node-local; boost sstable_compaction_test has no mode limits, runs in release."
         },
         {
           "path": "compaction_additional_test.py::TestTimeWindowDataSegregation::test_reshape_sstables_after_change_window_size_and_unit",
           "coverage": "full",
-          "note": "Same flow, different size distribution and window unit."
+          "note": "Same flow, different size distribution and window unit. Same conditions: same single_node class setup, both gating jobs (tablets and vnodes), release."
         }
       ],
       "decision": "RED",
@@ -1482,7 +1482,7 @@
         {
           "path": "compaction_additional_test.py::TestTimeWindowDataSegregation::test_reshape_sstables_after_change_window_size_and_unit",
           "coverage": "full",
-          "note": "Same helper/flow, only the distribution and new window differ."
+          "note": "Same helper/flow, only the distribution and new window differ. Same conditions: same single_node class setup, both gating jobs (tablets and vnodes), release."
         }
       ],
       "decision": "RED",

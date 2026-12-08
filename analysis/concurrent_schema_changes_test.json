@@ -1,6 +1,6 @@
 {
   "file": "concurrent_schema_changes_test.py",
-  "analyzed_at": "2026-11-26",
+  "analyzed_at": "2026-12-08",
   "scylla_rev": "539a04e991",
   "dtest_rev": "4e5a30f7e996cb353c3bc69167ad12bab2071496",
   "tests": {
@@ -540,7 +540,7 @@
         {
           "path": "test/cluster/test_concurrent_schema.py::test_cassandra_issue_10250",
           "coverage": "full",
-          "note": "explicit port of the same alter_me/index_me churn repro (scylla #1207); verifies columns/indexes via verify_schema, which the dtest no longer does"
+          "note": "explicit port of the same alter_me/index_me churn repro (scylla #1207); verifies columns/indexes via verify_schema, which the dtest no longer does; runs in release (no skip_mode/run_in_* list); DDL only, so tablets vs vnodes doesn't matter; smaller scale (RANGE = 1: ~22 concurrent ops vs the dtest's 440)"
         }
       ],
       "decision": "RED",
@@ -676,8 +676,8 @@
       "duplicates": [
         {
           "path": "test/cluster/test_topology_remove_decom.py::test_decommission_node_add_column",
-          "coverage": "full",
-          "note": "add node, decommission, ALTER ADD column, verify_schema (stronger than describecluster; also with injected race for #11780)"
+          "coverage": "partial",
+          "note": "add node, decommission, ALTER ADD column, verify_schema (stronger check), but skip_mode release (error injection; dtest runs release) and tablets only (default tablets keyspace; dtest also runs the vnodes decommission path)"
         },
         {
           "path": "test/cluster/test_topology_schema.py::test_topology_schema_changes",
@@ -690,8 +690,8 @@
           "note": "removenode then DDL + verify_schema"
         }
       ],
-      "decision": "RED",
-      "reason": "test/cluster/test_topology_remove_decom.py::test_decommission_node_add_column covers decommission followed by DDL with a stronger schema check (verify_schema), and test_topology_schema.py covers DDL after node add; dtest only asserts describecluster shows 1 version (:486, :497). Note: vnodes path (initial_nodes=1, :468) decommissions down to a single node while ks_ns1 has RF=2, and the 'must not be a seed' comment (:472-473) is a Cassandra-gossip leftover. Note: next-gating mark cites closed scylladb/scylladb#6022 (MV decommission bug) unrelated to this scenario (b0bf476cd6). Note: class fixture sets start_rpc=true, which is value_status::Unused in scylla (db/config.cc:1288, Thrift removed) - dead config (concurrent_schema_changes_test.py:39).",
+      "decision": "YELLOW",
+      "reason": "Partial overlap only: test/cluster/test_topology_remove_decom.py::test_decommission_node_add_column (decommission then DDL + verify_schema) skips release and runs only on tablets, while the dtest runs release on vnodes and tablets; test_topology_schema.py and test_remove_node_add_column cover DDL after other topology changes. dtest only asserts describecluster shows 1 version (:486, :497). Note: vnodes path (initial_nodes=1, :468) decommissions down to a single node while ks_ns1 has RF=2, and the 'must not be a seed' comment (:472-473) is a Cassandra-gossip leftover. Note: next-gating mark cites closed scylladb/scylladb#6022 (MV decommission bug) unrelated to this scenario (b0bf476cd6). Note: class fixture sets start_rpc=true, which is value_status::Unused in scylla (db/config.cc:1288, Thrift removed) - dead config (concurrent_schema_changes_test.py:39).",
       "issues": [
         {
           "kind": "note",
