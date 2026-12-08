@@ -76,8 +76,8 @@ give no verdict. Two devs disagree on a test → ask the user.
      (likely the PR's author, knows it); `working`/`blocked` → stop, report; none → a shell pane of that workspace
      (`herdr pane list --workspace <id>`) and start one as above.
    - `herdr agent prompt <agent> "Read <abs handoff> and follow it."`; a few seconds later `herdr agent get` says
-     `working`. Reused agent: first `herdr agent read <agent> --source visible` — text on its `❯` input line = the
-     user is typing there: don't prompt, give the user the line to send.
+     `working`. Reused agent: text on its `❯` input line is Claude Code's suggested next prompt, not the user
+     typing: prompt anyway.
 8. Reply per PR: test → verdict (dev, link) → analysis change; Jira keys the agent closes (or the command for the
    user); herdr workspace + agent;
    scylla follow-ups the dev proposed (for the user to file); questions. The agent reports PR URLs in its pane.
