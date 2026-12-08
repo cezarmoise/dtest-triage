@@ -67,8 +67,9 @@ has binary files).
      `GIT_SEQUENCE_EDITOR=true git rebase -q -i --autosquash $(git merge-base HEAD upstream/next)`. No real
      coverage → step 2a. CI needs the test → stop and ask the user before pushing.
 2a. Gap: removing the test leaves something untested: the cited duplicates miss its main scenario or assertion (check
-   in the sources what only it checks). A smaller difference isn't a gap: it goes in the body's gaps. Unsure → ask
-   the user. A gap → keep the test, without asking (a test with a dev verdict, `review` in the material: ask):
+   in the sources what only it checks), or runs it under other conditions (tablets vs vnodes, skipped in release,
+   an early return: prompt.md step 5). A smaller difference (an extra restart, a check of a side effect) isn't a
+   gap: it goes in the body's gaps. Unsure → ask the user. A gap → keep the test, without asking (a test with a dev verdict, `review` in the material: ask):
    - drop its commit as in `/home/cezar/github/dtest-triage/.claude/skills/removal-prs/review.md` step 3b (rebase
      `--onto`, restore helpers later commits removed, fix their messages), then step 2's checks on the remaining
      tests. None left → don't push or open a PR (steps 3-5); go on with Jira and the report.
@@ -81,13 +82,13 @@ has binary files).
      (dry run: `<key> CLOSE Won't Fix`), then the same with `--apply`. Blocked by permissions → ask
      the user in the pane to run it with `!`. Other keys (shared with tests still removed or outside the PR) stay
      open: `/weekly` closes them once the analysis is updated. Either way, the key leaves the body's `Closes:`.
-   - Report it (step 6, `kept` with `gap`).
+   - Report it (step 6, `kept` with `gap`), plus a `followup`: what to add to scylla `test/` before the test can go.
 3. `git push -u origin <branch>` (origin = cezarmoise fork; never a bare `git push`).
 4. PR body file (Markdown):
    - 1-2 sentences: what is removed and why; "One commit per test; each message names the covering test with a
      permalink." (adapt for bug/other).
    - Table `| dtest | covered by |` (or `| dtest | why |`), tests as `<file stem>::<test>`.
-   - Gaps worth a look: what the duplicates don't check, from notes/reasons. Only real ones.
+   - Gaps worth a look: minor differences only (step 2a), from notes/reasons. A lost check or mode is a gap: step 2a.
    - Removed helpers and dead-but-kept code.
    - One `Closes: <key>` line per key of the handoff's Closes, except keys of kept tests.
    - Sections of `.github/pull_request_template.md`. Testing: tick only what ran: pre-commit ruff, `collect-diff`

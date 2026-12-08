@@ -26,6 +26,10 @@ For EACH of those tests:
    (`git -C ~/github/scylladb grep -il dtest upstream/master -- test/`, `git -C ~/github/scylladb log --grep=<keyword> upstream/master`,
    keyword grep in test dirs).
    Also check other dtest files for overlapping tests. Say full / partial / none, with paths::test names.
+   `full` only if the duplicate runs the dtest's code path under the same conditions; read its setup, not just its
+   steps: tablets vs vnodes (`test/cluster` creates keyspaces on tablets unless the test opts out; tablets skip
+   cleanup and other vnode-only paths), build mode (error-injection tests skip release; the dtest runs in release),
+   early returns or skips in the code it calls. A mismatch → `partial`, note = what it misses.
 6. Decision (one per test function, all params together):
    - RED: scylla test fully covers same scenario; tested feature/option/cmd removed; flaky + low-value assertion;
      slow + redundant (covered elsewhere, incl. other dtests); tests Cassandra-only behavior.
