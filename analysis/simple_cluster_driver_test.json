@@ -27,14 +27,14 @@
       "relevance": "Live: basic CQL write/read at QUORUM on RF=3. Runs in both gating jobs (tablets + vnodes), 32/32 pass, ~14s.",
       "duplicates": [
         {
-          "path": "dtest:consistency_test.py::TestAvailability::test_simple_strategy",
+          "path": "consistency_test.py::TestAvailability::test_simple_strategy",
           "coverage": "full",
-          "note": "3 nodes RF=3, writes/reads at QUORUM (and others) from each node, same jobs; strict superset."
+          "note": "Verified at upstream/next 1aa4db4464, path without the 'dtest:' prefix. The removed test's per-node sessions were non-exclusive (default LBP), so its reads were never coordinator-pinned. Only extra check: a QUORUM read of a missing key returning 0 rows."
         },
         {
-          "path": "dtest:consistency_test.py::TestAccuracy::test_simple_strategy_users",
-          "coverage": "full",
-          "note": "QUORUM write/read correctness from each coordinator on RF=3."
+          "path": "consistency_test.py::TestAccuracy::test_simple_strategy_users",
+          "coverage": "partial",
+          "note": "Not verified by this PR (YELLOW in the analysis) and not cited; do not count it as a full duplicate without checking."
         },
         {
           "path": "test/cluster/test_zero_token_nodes_multidc.py::test_zero_token_nodes_multidc_basic",
@@ -43,7 +43,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Trivial smoke (1 QUORUM insert + 6 QUORUM reads); fully subsumed by consistency_test.py::TestAvailability::test_simple_strategy and TestAccuracy::test_simple_strategy_users (same 3-node RF=3 topology, same gating jobs) and implicitly by nearly every multi-node dtest. Note: __scylla_args__=[] / jvm_args passed to start() is dead config (simple_cluster_driver_test.py:21,32-34,122-125).",
+      "reason": "Trivial smoke (1 QUORUM insert + 6 QUORUM reads); fully covered by consistency_test.py::TestAvailability::test_simple_strategy (same 3-node RF=3 topology, same gating jobs; only extra check: a QUORUM read of a missing key returning 0 rows); TestAccuracy::test_simple_strategy_users covers it partially. Note: __scylla_args__=[] / jvm_args passed to start() is dead config (simple_cluster_driver_test.py:21,32-34,122-125).",
       "issues": [
         {
           "kind": "note",
@@ -82,9 +82,9 @@
       "relevance": "Live: CL ONE/TWO/THREE/QUORUM/ALL/ANY + Unavailable. Both gating jobs, 32/32 pass, ~26s.",
       "duplicates": [
         {
-          "path": "dtest:consistency_test.py::TestAvailability::test_simple_strategy",
+          "path": "consistency_test.py::TestAvailability::test_simple_strategy",
           "coverage": "full",
-          "note": "3 nodes RF=3 (rack-per-node topology), exclusive session per node, progressive node stop with wait_other_notice, CL matrix ALL/QUORUM/ONE/TWO/THREE/ANY/LOCAL_*/SERIAL with assert_unavailable; same jobs; superset."
+          "note": "Verified at upstream/next 1aa4db4464 (L297-L327), path without the 'dtest:' prefix so it parses. Not a strict superset: one coordinator per stage (node1 at 3 alive, node2 at 2, node3 at 1) while the removed test used every live node at each stage; assert_unavailable also accepts Read/Write Timeout/Failure, the removed test required Unavailable (FallthroughRetryPolicy). Skip on tablets only while scylladb/scylladb#18068 is open; it is closed. Also: the duplicate rewrites its rows at each stage before the degraded reads, so it never reads rows written before the outage (Qodo finding); the removed test read only pre-outage rows. Listed as a gap in the PR."
         },
         {
           "path": "test/cluster/test_zero_token_nodes_multidc.py::test_zero_token_nodes_multidc_basic",
@@ -98,7 +98,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Same scenario as consistency_test.py::TestAvailability::test_simple_strategy (3-node RF=3, progressive node stops, Unavailable for unreachable CLs, every node as coordinator), which covers a larger CL matrix in the same gating jobs. Note: simple_consistency_level_validate (simple_cluster_driver_test.py:77-118) uses blind `except Exception` around the pass-CL loop, so a wrong row count counts as a 'failure' like Unavailable. Note: __scylla_args__=[] / jvm_args passed to start() is dead config (simple_cluster_driver_test.py:21,32-34,122-125).",
+      "reason": "Same scenario as consistency_test.py::TestAvailability::test_simple_strategy (3-node RF=3, progressive node stops, unavailable for unreachable CLs), which covers a larger CL matrix in the same gating jobs. Minor differences: each node coordinates once (at 3, 2, 1 alive) instead of every live node at each stage; assert_unavailable also accepts timeouts/failures where this test required Unavailable; it rewrites its rows at each stage instead of reading only pre-outage rows. Note: simple_consistency_level_validate (simple_cluster_driver_test.py:77-118) uses blind `except Exception` around the pass-CL loop, so a wrong row count counts as a 'failure' like Unavailable. Note: __scylla_args__=[] / jvm_args passed to start() is dead config (simple_cluster_driver_test.py:21,32-34,122-125).",
       "issues": [
         {
           "kind": "note",
