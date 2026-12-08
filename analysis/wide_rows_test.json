@@ -2,7 +2,7 @@
   "file": "wide_rows_test.py",
   "tests": {
     "TestWideRows::test_column_index_stress": {
-      "description": "Sets column_index_size_in_kb=1, writes 100k clustering rows into one partition, then does 10k random IN-queries for 1-3 clustering keys and asserts the row count. Port of Cassandra dtest for CASSANDRA-5225/5609 (column index on wide rows). Parametrized over 4 compaction strategies, which are irrelevant (no flush/compaction).",
+      "description": "Sets column_index_size_in_kb=1, writes 100k clustering rows into one partition, then does 10k random IN-queries for 1-3 clustering keys and asserts the row count. Port of Cassandra dtest for CASSANDRA-5225 (column index on wide rows). Parametrized over 4 compaction strategies, which are irrelevant (no flush/compaction).",
       "origin": {
         "sha": "f004b68522",
         "date": "2013-06-17",
@@ -24,9 +24,9 @@
       "relevance": "column_index_size_in_kb is live (db/config.cc:1029, replica/database.cc:389 -> promoted index block size), but it only affects sstables; the test never flushes, so all reads are served from memtable and the promoted index is never built/used.",
       "duplicates": [
         {
-          "path": "test/boost/sstable_conforms_to_mutation_source_test.cc (promoted_index_block_size loop, line 99/278)",
+          "path": "test/boost/sstable_conforms_to_mutation_source_test.cc::test_sstable_conforms_to_mutation_source_mc_tiny",
           "coverage": "full",
-          "note": "mutation-source conformance with tiny promoted index blocks, incl. clustering slicing"
+          "note": "also _md/_ms/_mt/_mu_tiny: run_mutation_source_tests (clustering slices included) on sstables with promoted_index_block_size = 1"
         },
         {
           "path": "test/boost/index_reader_test.cc / test/boost/sstable_datafile_test.cc:1737",
@@ -35,7 +35,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Bug: test never flushes (wide_rows_test.py:643-673), so the column/promoted index it claims to stress is never written or read; it's a 31s memtable IN-query test x4 strategies. Cassandra-origin (CASSANDRA-5609); promoted-index reads are covered by boost sstable_conforms_to_mutation_source_test with promoted_index_block_size=1.",
+      "reason": "Bug: test never flushes (wide_rows_test.py:643-673), so the column/promoted index it claims to stress is never written or read; it's a 31s memtable IN-query test x4 strategies. Cassandra-origin (CASSANDRA-5225); promoted-index reads are covered by boost sstable_conforms_to_mutation_source_test with promoted_index_block_size=1.",
       "issues": [
         {
           "kind": "bug",
@@ -618,7 +618,7 @@
         }
       ],
       "decision": "YELLOW",
-      "reason": "Only test where expiry (TTL, not overwrite: the 1KB TTL'd value has the same size as the original) drops a large-partition record; but 74s x4 strategies (15s sleep). Bug: validate_log_warnings with a log mark taken after the final compaction (wide_rows_test.py:789) can't fail: check_warning('Dropping entries', :446) + search_warning(expect_warning=False, :447) just wait 2x10s watch_log_for timeout (:283/:270). Note: random.randint(0, partition_num-1) at :483 always picks user0.",
+      "reason": "Only test where expiry (TTL, not overwrite: the 1KB TTL'd value has the same size as the original) drops a large-partition record; but 74s x4 strategies (15s sleep). Bug: validate_log_warnings with a log mark taken after the final compaction (wide_rows_test.py:789) can't fail: check_warning('Dropping entries', :420) + search_warning(expect_warning=False, :421) just wait 2x10s watch_log_for timeout (:259/:246). Note: random.randint(0, partition_num-1) at :457 always picks user0.",
       "issues": [
         {
           "kind": "bug",
@@ -675,7 +675,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Slow (73.8s x4 strategies, 15s sleep) and redundant with test_large_partition_detector_with_ttl_on_few_row_in_partition (wide_rows_test.py:762-792 vs 871-901 differ only in ttl_rows_amount). Bug: validate_log_warnings with a log mark taken after the final compaction (wide_rows_test.py:822) can't fail: check_warning('Dropping entries', :446) + search_warning(expect_warning=False, :447) just wait 2x10s watch_log_for timeout (:283/:270).",
+      "reason": "Slow (73.8s x4 strategies, 15s sleep) and redundant with test_large_partition_detector_with_ttl_on_few_row_in_partition (wide_rows_test.py:761-792 vs 794-825 differ only in ttl_rows_amount). Bug: validate_log_warnings with a log mark taken after the final compaction (wide_rows_test.py:822) can't fail: check_warning('Dropping entries', :420) + search_warning(expect_warning=False, :421) just wait 2x10s watch_log_for timeout (:259/:246).",
       "issues": [
         {
           "kind": "bug",
@@ -1479,9 +1479,14 @@
       "relevance": "Generic CQL write/read path; large-data thresholds configured at wide_rows_test.py:535 are never checked and no sstable is written (no flush), so compaction strategy parametrization is meaningless.",
       "duplicates": [
         {
-          "path": "wide_rows_test.py::TestWideRows::test_large_partition_detector_* / test_large_row_detector_*",
-          "coverage": "full",
-          "note": "write far more data per partition and actually verify detection"
+          "path": "wide_rows_test.py::TestWideRows::test_large_partition_detector_with_full_compaction",
+          "coverage": "partial",
+          "note": "writes a larger partition the same way and verifies detection after flush+compaction; no read-back of the partition"
+        },
+        {
+          "path": "paging_test.py::TestPagingData::test_paging_across_multi_wide_rows",
+          "coverage": "partial",
+          "note": "reads two 5000-row partitions back, all rows compared"
         },
         {
           "path": "test/cqlpy (any write/read test)",
@@ -1490,7 +1495,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Low-value Cassandra-origin smoke test: only asserts a single read value is non-empty (wide_rows_test.py:552-555). Note: thresholds set at :561 are dead (partitions ~400KB, never checked) and nothing is flushed, so the 4 compaction-strategy variants (11s each) test the same memtable path. Wide partitions are exercised much more heavily by the other detector tests.",
+      "reason": "Low-value Cassandra-origin smoke test: only asserts a single read value is non-empty (wide_rows_test.py:552-555). Note: thresholds set at wide_rows_test.py:535 are dead (partitions ~400KB, never checked) and nothing is flushed, so the 4 compaction-strategy variants (11s each) test the same memtable path. Writing wide partitions is exercised more heavily (and checked) by test_large_partition_detector_with_full_compaction, reading them back by paging_test.py::TestPagingData::test_paging_across_multi_wide_rows.",
       "issues": [
         {
           "kind": "bug",
