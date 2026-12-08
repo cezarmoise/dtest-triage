@@ -655,7 +655,7 @@
       ]
     },
     "TestUpdateClusterLayout::test_decommission_last_node_in_rack": {
-      "description": "3 nodes in rack1; adds node4 in rack2 and decommissions it. No keyspace is changed to NetworkTopologyStrategy (docstring step 2) and no assertions besides decommission succeeding. Intended reproducer for scylladb/scylladb#14184 (topology::unindex_node corrupted _dc_endpoints so NTS saw zero replicas -> abort), scylla-enterprise#3106, scylla-operator#1271.",
+      "description": "3 nodes in rack1; adds node4 in rack2 and decommissions it; no assertions besides decommission succeeding. Intended reproducer for scylladb/scylladb#14184 (topology::unindex_node corrupted _dc_endpoints so NTS saw zero replicas -> abort), scylla-enterprise#3106, scylla-operator#1271. The test changes no keyspace itself (docstring step 2), but the NTS precondition holds implicitly: table audit is on by default since 2026.2 (scylla 08dc1008ba) and the audit keyspace is created as NetworkTopologyStrategy RF 3 per DC, so on vnodes node4 holds a replica of every range.",
       "origin": {
         "sha": "071db884cb",
         "date": "2023-07-11",
@@ -671,7 +671,7 @@
         "26094d60d5": "use update_properties helper",
         "071db884cb": "origin"
       },
-      "relevance": "Bug fixed in 2023 (#14184 closed). The NTS keyspace precondition is gone: the system_auth ALTER (only run in gossip mode, since auth-v2 replicates via raft) was deleted with the gossip-topology code in d6abb9eeed, and no user keyspace is created.",
+      "relevance": "Bug fixed in 2023 (#14184 closed). The system_auth ALTER was removed in d6abb9eeed, but the audit keyspace (NTS, audit_cf_storage_helper.cc) spans rack2, so decommissioning node4 still empties a rack an NTS keyspace spans.",
       "duplicates": [
         {
           "path": "test/boost/locator_topology_test.cc::test_remove_endpoint",
@@ -695,22 +695,29 @@
         }
       ],
       "decision": "RED",
-      "reason": "Reproducer precondition (NTS keyspace spanning the rack) is never set up: the gossip-only system_auth ALTER was removed in d6abb9eeed and no user keyspace is created. What remains is a no-data add+decommission with no assertions. The bug itself is covered by the fix's unit test test/boost/locator_topology_test.cc::test_remove_endpoint (3737bf8fa2; node-local topology code, runs in release); emptying a rack under an NTS keyspace end-to-end is covered only on vnodes by update_cluster_layout_tests.py::TestUpdateClusterLayout::test_decommission_with_multi_rack (on tablets that decommission is rejected). Bug: wrong-scenario for scylla#14184. Note: docstring step 2 is stale.",
+      "reason": "Per Evgeniy Naydanov (enaydanov) https://github.com/scylladb/scylla-dtest/pull/8047#pullrequestreview-6239057084: removal accepted; the #14184 setup is still there via the default audit keyspace (NTS RF=3), but the test asserts nothing beyond the decommission succeeding. update_cluster_layout_tests.py::TestUpdateClusterLayout::test_decommission_with_multi_rack does the same rack-emptying decommission under an RF=3 NTS keyspace on vnodes and checks the data, and test/boost/locator_topology_test.cc::test_remove_endpoint guards the fix (3737bf8fa2). Note: docstring step 2 is stale.",
       "issues": [
-        {
-          "kind": "bug",
-          "tag": "wrong-scenario",
-          "ref": "update_cluster_layout_tests.py:313-337",
-          "text": "No NTS keyspace spanning rack2 (system_auth ALTER removed in d6abb9eeed); scylla#14184 precondition never set up"
-        },
         {
           "kind": "note",
           "tag": "stale-comment",
           "ref": "update_cluster_layout_tests.py:321",
-          "text": "Docstring step '2) change a keyspace to NetworkTopologyStrategy' not done by the test"
+          "text": "Docstring step '2) change a keyspace to NetworkTopologyStrategy' not done by the test (the default audit keyspace is NTS)"
+        },
+        {
+          "kind": "note",
+          "tag": "limited-check",
+          "ref": "update_cluster_layout_tests.py:314-338",
+          "text": "Asserts nothing beyond the decommission succeeding; no data check"
         }
       ],
-      "jira": "DTEST-844"
+      "jira": "DTEST-844",
+      "review": {
+        "by": "Evgeniy Naydanov (enaydanov)",
+        "url": "https://github.com/scylladb/scylla-dtest/pull/8047#pullrequestreview-6239057084",
+        "date": "2026-12-08",
+        "pr": 8047,
+        "verdict": "remove"
+      }
     },
     "TestUpdateClusterLayout::test_decommission_node_while_gossip_partly_blocked": {
       "description": "Nodes rack1:1, rack2:2. Kills node3, adds iptables DROP rules for TCP 7000 from node1/node2 to node3, restarts node3; waits until node1/2 see node3 DN, asserts decommission of node3 fails with 'Rejected decommission operation' / 'Cannot start' / 'raft_operation_timeout_error'. Removes rules, waits for node1/2 to see node3 alive, decommission succeeds, node4 bootstraps. Reproducer for scylladb/scylladb#11302 (decommission succeeded in split-brain, node stuck DL) and scylla-operator#982.",

@@ -843,8 +843,8 @@
       "duplicates": [
         {
           "path": "scylla-manager@9ef99661c pkg/service/restore/restore_integration_test.go::TestRestoreTablesPreparationIntegration",
-          "coverage": "full",
-          "note": "Real clusters: table with tombstone_gc 'repair'; restore held in the data stage asserts 'disabled' (again after pause/resume), then 'repair' after success, plus content check; deterministic (LAS hang) instead of a timed poll. Conditions: scylla-manager CI runs its integration tests against release Scylla images on both tablets and vnodes configs (.github/workflows/integration-tests-*.yaml at 386a6ad4c), matching both dtest manager jobs. Keyspace follows the cluster default, no skip (at 9ef99661c and 386a6ad4c)."
+          "coverage": "partial",
+          "note": "Real clusters: table with tombstone_gc 'repair'; restore held in the data stage asserts 'disabled' (again after pause/resume), then 'repair' after success, plus content check; deterministic (LAS hang) instead of a timed poll. Conditions: scylla-manager CI runs its integration tests against release Scylla images on both tablets and vnodes configs (.github/workflows/integration-tests-*.yaml at 386a6ad4c), matching both dtest manager jobs. Keyspace follows the cluster default, no skip (at 9ef99661c and 386a6ad4c).; service-level, not end-to-end via sctool"
         },
         {
           "path": "scylla-manager@9ef99661c pkg/service/restore/helper_integration_test.go::validateIdenticalTables",
@@ -852,8 +852,8 @@
           "note": "Helper used by most restore integration tests: asserts the restored table keeps the source tombstone_gc mode (:335-346)."
         }
       ],
-      "decision": "RED",
-      "reason": "Fully covered by scylla-manager TestRestoreTablesPreparationIntegration ('disabled' during the data stage, original mode after, real Scylla, deterministic); the other initial modes go through the same mode-agnostic code (tables_worker.go:145-171). Slow: 16 params (~315s each at 2.5M rows; write cut to 500K in 753fd78f5e); isolated failures are env/timing (see relevance). Note: for 'disabled' the during-restore poll passes trivially; stale comment on --method (:33).",
+      "decision": "GREEN",
+      "reason": "Per Michal-Leszczynski (Michal-Leszczynski) https://github.com/scylladb/scylla-dtest/pull/7842#issuecomment-7351868417: SM has logic reading and decoding the table's current tombstone gc mode, so an end-to-end test of it is worth keeping; SM integration tests call service methods, not sctool/the SM API, so they miss the sctool-to-service path (confirmed by Evgeniy Naydanov (enaydanov) https://github.com/scylladb/scylla-dtest/pull/7842#pullrequestreview-6165912090).",
       "issues": [
         {
           "kind": "note",
@@ -867,7 +867,14 @@
           "ref": "manager_restore_tests.py:33",
           "text": "Comment says restore has no --method, but run_restore_command passes --method (dtest_scylla_manager.py:1527) and sctool restore supports it."
         }
-      ]
+      ],
+      "review": {
+        "by": "Michal-Leszczynski (Michal-Leszczynski)",
+        "url": "https://github.com/scylladb/scylla-dtest/pull/7842#issuecomment-7351868417",
+        "date": "2026-12-08",
+        "pr": 7842,
+        "verdict": "keep"
+      }
     },
     "TestScyllaMgmtRestore::test_restore_data_after_purge": {
       "description": "2-node RF-2 cluster; ks.cf1 k1..k20 inserted and backed up with --retention 2, then three more insert + backup rounds (k21-100, k101-250, k251-387), so the two oldest snapshots get purged. Table truncated (clean_up_tables, manager_restore_tests.py:437), the latest snapshot (get_snapshot_tag of the last run) restored; asserts DONE and that k1..k387 with c1/c2 match exactly (verify_c1c2, manager_backup_tests.py:256-265). Guards that retention purge keeps the sstables still referenced by retained snapshots (Manager dedups unchanged sstables across snapshots).",
