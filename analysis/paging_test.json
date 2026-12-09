@@ -1325,18 +1325,23 @@
           "note": "#4540 reproducer (port of 3d9a37f28f); lowers select_internal_page_size to 50 so aggregation really pages; index on regular and on non-first ck column, sum/avg, fetch_size 2/3"
         },
         {
-          "path": "test/boost/secondary_index_test.cc::test_secondary_index_on_{ck_first,pk,non_pk_ck}_column_and_aggregation",
+          "path": "test/boost/secondary_index_test.cc::test_secondary_index_on_non_pk_ck_column_and_aggregation",
           "coverage": "full",
-          "note": "count(*) over indexed queries with small internal page size, many page-boundary scenarios (#7355)"
+          "note": "verified: index on a regular column, count(*), sum(pk), sum(v), max(ck) with select_internal_page_size=20, rows inserted around page boundaries. The ck_first/pk variants index key columns, not a regular column like the dtest."
+        },
+        {
+          "path": "secondary_indexes_test.py::TestSecondaryIndexes::test_agg_query_by_two_ck",
+          "coverage": "partial",
+          "note": "multi-node (4 nodes, RF=3, fetch_size 1) count(*)/sum/avg through ck indexes; dtest_full, not next_gating"
         }
       ],
       "decision": "RED",
-      "reason": "Fully covered by cqlpy test_secondary_index.py::test_indexing_paging_and_aggregation (#4540 reproducer, ported from 3d9a37f28f) and boost secondary_index_test.cc *_and_aggregation tests. Bug: Indexed aggregates go through view_indexed_table_select_statement::do_execute, which uses select_internal_page_size (default 10000, db/config.cc:1650) 'regardless of the user-provided value' (cql3/statements/select_statement.cc:1305-1311); with 600 matching rows the user fetch_size=40 is ignored and the aggregation does a single internal page, so the #4540 multi-page regression is not exercised. Class notes: docstring copy-pasted from TestPagingWithDeletions ('paging when deletions occur', paging_test.py:2395); test_group_* names have no GROUP BY (they just aggregate a pk/ck column); only mybool=true is ever queried (mybool_val default, paging_test.py:2484).",
+      "reason": "Fully covered by cqlpy test_secondary_index.py::test_indexing_paging_and_aggregation (#4540 reproducer, ported from 3d9a37f28f) and boost secondary_index_test.cc::test_secondary_index_on_non_pk_ck_column_and_aggregation. Bug: Indexed aggregates go through view_indexed_table_select_statement::actually_do_execute, which uses select_internal_page_size (default 10000, db/config.cc:1751) 'regardless of the user-provided value' (cql3/statements/select_statement.cc:1373-1380); with 600 matching rows the user fetch_size=40 is ignored and the aggregation does a single internal page, so the #4540 multi-page regression is not exercised. Class notes: docstring copy-pasted from TestPagingWithDeletions ('paging when deletions occur', paging_test.py:2395); test_group_* names have no GROUP BY (they just aggregate a pk/ck column); only mybool=true is ever queried (mybool_val default, paging_test.py:2484).",
       "issues": [
         {
           "kind": "bug",
           "tag": "wrong-scenario",
-          "ref": "cql3/statements/select_statement.cc:1305-1311",
+          "ref": "cql3/statements/select_statement.cc:1373-1380",
           "text": "Indexed aggregate uses select_internal_page_size (10000), ignoring fetch_size=40; 600 rows in one internal page, #4540 multi-page path not exercised."
         },
         {
@@ -1376,23 +1381,28 @@
           "note": "#4540 reproducer (port of 3d9a37f28f); lowers select_internal_page_size to 50 so aggregation really pages; index on regular and on non-first ck column, sum/avg, fetch_size 2/3"
         },
         {
-          "path": "test/boost/secondary_index_test.cc::test_secondary_index_on_{ck_first,pk,non_pk_ck}_column_and_aggregation",
+          "path": "test/boost/secondary_index_test.cc::test_secondary_index_on_non_pk_ck_column_and_aggregation",
           "coverage": "full",
-          "note": "count(*) over indexed queries with small internal page size, many page-boundary scenarios (#7355)"
+          "note": "verified: index on a regular column, count(*), sum(pk), sum(v), max(ck) with select_internal_page_size=20, rows inserted around page boundaries. The ck_first/pk variants index key columns, not a regular column like the dtest."
         },
         {
           "path": "paging_test.py::TestPagingWithIndexingAndAggregation::test_filter_indexed_column",
           "coverage": "full",
           "note": "same query path, different aggregated column"
+        },
+        {
+          "path": "secondary_indexes_test.py::TestSecondaryIndexes::test_agg_query_by_two_ck",
+          "coverage": "partial",
+          "note": "multi-node (4 nodes, RF=3, fetch_size 1) count(*)/sum/avg through ck indexes; dtest_full, not next_gating"
         }
       ],
       "decision": "RED",
-      "reason": "Same indexed path as test_filter_indexed_column, covered by cqlpy test_indexing_paging_and_aggregation and boost secondary_index_test.cc aggregation tests. Bug: Indexed aggregates go through view_indexed_table_select_statement::do_execute, which uses select_internal_page_size (default 10000, db/config.cc:1650) 'regardless of the user-provided value' (cql3/statements/select_statement.cc:1305-1311); with 600 matching rows the user fetch_size=40 is ignored and the aggregation does a single internal page, so the #4540 multi-page regression is not exercised. Class notes: docstring copy-pasted from TestPagingWithDeletions ('paging when deletions occur', paging_test.py:2395); test_group_* names have no GROUP BY (they just aggregate a pk/ck column); only mybool=true is ever queried (mybool_val default, paging_test.py:2484).",
+      "reason": "Same indexed path as test_filter_indexed_column, covered by cqlpy test_indexing_paging_and_aggregation and boost secondary_index_test.cc::test_secondary_index_on_non_pk_ck_column_and_aggregation. Bug: Indexed aggregates go through view_indexed_table_select_statement::actually_do_execute, which uses select_internal_page_size (default 10000, db/config.cc:1751) 'regardless of the user-provided value' (cql3/statements/select_statement.cc:1373-1380); with 600 matching rows the user fetch_size=40 is ignored and the aggregation does a single internal page, so the #4540 multi-page regression is not exercised. Class notes: docstring copy-pasted from TestPagingWithDeletions ('paging when deletions occur', paging_test.py:2395); test_group_* names have no GROUP BY (they just aggregate a pk/ck column); only mybool=true is ever queried (mybool_val default, paging_test.py:2484).",
       "issues": [
         {
           "kind": "bug",
           "tag": "wrong-scenario",
-          "ref": "cql3/statements/select_statement.cc:1305-1311",
+          "ref": "cql3/statements/select_statement.cc:1373-1380",
           "text": "Indexed aggregate uses select_internal_page_size (10000), ignoring fetch_size=40; 600 rows in one internal page, #4540 multi-page path not exercised."
         },
         {
@@ -1438,23 +1448,28 @@
           "note": "#4540 reproducer (port of 3d9a37f28f); lowers select_internal_page_size to 50 so aggregation really pages; index on regular and on non-first ck column, sum/avg, fetch_size 2/3"
         },
         {
-          "path": "test/boost/secondary_index_test.cc::test_secondary_index_on_{ck_first,pk,non_pk_ck}_column_and_aggregation",
+          "path": "test/boost/secondary_index_test.cc::test_secondary_index_on_non_pk_ck_column_and_aggregation",
           "coverage": "full",
-          "note": "count(*) over indexed queries with small internal page size, many page-boundary scenarios (#7355)"
+          "note": "verified: index on a regular column, count(*), sum(pk), sum(v), max(ck) with select_internal_page_size=20, rows inserted around page boundaries. The ck_first/pk variants index key columns, not a regular column like the dtest."
         },
         {
           "path": "paging_test.py::TestPagingWithIndexingAndAggregation::test_filter_indexed_column",
           "coverage": "full",
           "note": "same query path, different aggregated column"
+        },
+        {
+          "path": "secondary_indexes_test.py::TestSecondaryIndexes::test_agg_query_by_two_ck",
+          "coverage": "partial",
+          "note": "multi-node (4 nodes, RF=3, fetch_size 1) count(*)/sum/avg through ck indexes; dtest_full, not next_gating"
         }
       ],
       "decision": "RED",
-      "reason": "Same indexed path as test_filter_indexed_column, covered by cqlpy test_indexing_paging_and_aggregation and boost secondary_index_test.cc aggregation tests. Bug: Indexed aggregates go through view_indexed_table_select_statement::do_execute, which uses select_internal_page_size (default 10000, db/config.cc:1650) 'regardless of the user-provided value' (cql3/statements/select_statement.cc:1305-1311); with 600 matching rows the user fetch_size=40 is ignored and the aggregation does a single internal page, so the #4540 multi-page regression is not exercised. Class notes: docstring copy-pasted from TestPagingWithDeletions ('paging when deletions occur', paging_test.py:2395); test_group_* names have no GROUP BY (they just aggregate a pk/ck column); only mybool=true is ever queried (mybool_val default, paging_test.py:2484).",
+      "reason": "Same indexed path as test_filter_indexed_column, covered by cqlpy test_indexing_paging_and_aggregation and boost secondary_index_test.cc::test_secondary_index_on_non_pk_ck_column_and_aggregation. Bug: Indexed aggregates go through view_indexed_table_select_statement::actually_do_execute, which uses select_internal_page_size (default 10000, db/config.cc:1751) 'regardless of the user-provided value' (cql3/statements/select_statement.cc:1373-1380); with 600 matching rows the user fetch_size=40 is ignored and the aggregation does a single internal page, so the #4540 multi-page regression is not exercised. Class notes: docstring copy-pasted from TestPagingWithDeletions ('paging when deletions occur', paging_test.py:2395); test_group_* names have no GROUP BY (they just aggregate a pk/ck column); only mybool=true is ever queried (mybool_val default, paging_test.py:2484).",
       "issues": [
         {
           "kind": "bug",
           "tag": "wrong-scenario",
-          "ref": "cql3/statements/select_statement.cc:1305-1311",
+          "ref": "cql3/statements/select_statement.cc:1373-1380",
           "text": "Indexed aggregate uses select_internal_page_size (10000), ignoring fetch_size=40; 600 rows in one internal page, #4540 multi-page path not exercised."
         },
         {
