@@ -8452,26 +8452,36 @@
         {
           "path": "test/cqlpy/cassandra_tests/validation/operations/insert_update_if_condition_test.py::testConditionalUpdatesWithNonExistingValues",
           "coverage": "partial",
-          "note": "UPDATE s IF s = NULL on non-existing partition."
+          "note": "static-only UPDATE IF s = NULL on a missing partition + read back"
         },
         {
           "path": "test/cqlpy/cassandra_tests/validation/operations/insert_update_if_condition_test.py::testConditionalUpdatesWithNonExistingValuesWithBatch",
           "coverage": "partial",
-          "note": "Batch INSERT + UPDATE s IF s = null on non-existing partition."
+          "note": "batch INSERT + UPDATE IF s = null on a missing partition: same statements and result as the dtest's a=3/a=4 batches"
         },
         {
           "path": "test/cqlpy/cassandra_tests/validation/operations/insert_update_if_condition_statics_test.py::testStaticColumnsCas",
           "coverage": "partial",
-          "note": "INSERT of static-only row IF NOT EXISTS."
+          "note": "static-only INSERT IF NOT EXISTS applied, on a partition with a clustering row but no static row"
         },
         {
           "path": "test/cqlpy/cassandra_tests/validation/operations/insert_update_if_condition_test.py::testConditionalUpdate",
           "coverage": "partial",
-          "note": "UPDATE IF EXISTS on non-existing row."
+          "note": "UPDATE IF EXISTS on a missing row not applied (table without statics)"
+        },
+        {
+          "path": "test/cqlpy/cassandra_tests/validation/operations/insert_update_if_condition_statics_test.py::testConditionalUpdatesOnStaticColumns",
+          "coverage": "partial",
+          "note": "a = 8: UPDATE IF s = NULL on a deleted partition, SELECT * reads (8, null, 8, null)"
+        },
+        {
+          "path": "test/cqlpy/cassandra_tests/validation/operations/insert_update_if_condition_statics_test.py::testStaticColumnsCasUpdateWithNullStaticColumn",
+          "coverage": "partial",
+          "note": "static-only UPDATE IF EXISTS, applied on an existing partition"
         }
       ],
       "decision": "RED",
-      "reason": "Every statement is covered by cqlpy insert_update_if_condition{,_statics}_test (union = full). Note: the a=3 and a=4 batches are identical (comment 'LWT applies before INSERT' misleading), cql_additional_tests.py:1153-1162. Note: class runs on 3 nodes with RF=1 (NTS), so cluster adds nothing over single-node cqlpy.",
+      "reason": "Every statement is covered by the union of cqlpy insert_update_if_condition{,_statics}_test tests (all partial); the batch on a missing partition is checked applied only in tablets keyspaces (testConditionalUpdatesWithNonExistingValuesWithBatch), in vnodes only as not applied (insert_update_if_condition_statics_test.py::testStaticsWithMultipleConditions a = 20): minor gap. Note: the a=3 and a=4 batches are identical (comment 'LWT applies before INSERT' misleading), cql_additional_tests.py:1153-1162. Note: class runs on 3 nodes with RF=1 (NTS); unprepared statements may hit a non-replica coordinator, but the coordinator evaluates conditions on the replicas' result with the same code (scylla cas_request.cc), and the other TestLWTWithCQL tests keep that path.",
       "issues": [
         {
           "kind": "note",
@@ -8483,7 +8493,7 @@
           "kind": "note",
           "tag": "slow",
           "ref": "cql_additional_tests.py:1124",
-          "text": "Class prepare starts 3 nodes but keyspace RF=1; no multi-node value."
+          "text": "Class prepare starts 3 nodes but keyspace RF=1; a non-replica coordinator runs the same CAS condition code as single-node cqlpy."
         }
       ],
       "jira": "DTEST-826"
