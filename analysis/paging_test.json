@@ -30,12 +30,12 @@
         {
           "path": "test/cqlpy/cassandra_tests/validation/operations/select_group_by_test.py::testGroupByWithPaging",
           "coverage": "full",
-          "note": "Same Cassandra source (GroupByTest.testGroupByWithPaging), same data, page sizes 1..9, near-superset of queries; not xfail. dtest-only extras are a few PER PARTITION LIMIT/LIMIT combos on IN queries without aggregates."
+          "note": "Same Cassandra source (GroupByTest.testGroupByWithPaging), nearly the same data (dtest: row (1,3,2,12) without e, range delete c=2, partition 5 vs 3 deleted), page sizes 1..9, near-superset of queries; not xfail. dtest-only extras are other limit values of shapes cqlpy runs: PER PARTITION LIMIT/LIMIT combos on IN queries without aggregates, full-range aggregates GROUP BY a, b PER PARTITION LIMIT 2 [LIMIT 3|5|10], GROUP BY a, b PER PARTITION LIMIT 1 without aggregates, WHERE a = 1 GROUP BY a, b, c PER PARTITION LIMIT 3."
         },
         {
           "path": "test/cqlpy/cassandra_tests/validation/operations/select_group_by_test.py::testGroupByWithoutPaging",
           "coverage": "partial",
-          "note": "same queries without paging"
+          "note": "same queries without paging; xfail (#2060, #13109)"
         },
         {
           "path": "test/cqlpy/test_group_by.py::test_group_by_clustering_prefix_with_limit_and_paging",
@@ -44,7 +44,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Fully covered by cqlpy port test/cqlpy/cassandra_tests/validation/operations/select_group_by_test.py::testGroupByWithPaging (same C* origin, more page sizes, superset of queries). RF=3 on 3 nodes (1de3e4d869) means no real distributed aspect. Note: missing space in 'count(a)FROM' queries (harmless).",
+      "reason": "Fully covered by cqlpy port test/cqlpy/cassandra_tests/validation/operations/select_group_by_test.py::testGroupByWithPaging (same C* origin, nearly the same data, more page sizes, near-superset of queries; dtest-only extras are other LIMIT/PER PARTITION LIMIT values of the same query shapes). RF=3 on 3 nodes (1de3e4d869) means no real distributed aspect. Note: missing space in 'count(a)FROM' queries (harmless).",
       "issues": [
         {
           "kind": "note",
@@ -123,7 +123,7 @@
         {
           "path": "test/cqlpy/cassandra_tests/validation/operations/select_group_by_test.py::testGroupByWithStaticColumnsWithPaging",
           "coverage": "full",
-          "note": "Same C* origin, page sizes 1..9, larger query set, not xfail, also marks 'Reproduces #21267'. dtest-only: a handful of PER PARTITION LIMIT/LIMIT variants and the b5c3ef9b04 empty-group query."
+          "note": "Same C* origin, page sizes 1..9, larger query set, not xfail, also marks 'Reproduces #21267'. dtest-only: a handful of PER PARTITION LIMIT/LIMIT variants; the b5c3ef9b04 empty-group check (#12477) is covered by the cqlpy 'WHERE a IN (1, 2, 3, 4)' queries (partition 3 yields no group)."
         },
         {
           "path": "test/cqlpy/test_group_by.py::test_group_by_static_column",
@@ -132,7 +132,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Covered by cqlpy test/cqlpy/cassandra_tests/validation/operations/select_group_by_test.py::testGroupByWithStaticColumnsWithPaging (same origin, superset of queries, also reproduces #21267). RF=3 on 3 nodes gives no distributed value. Consider porting the dtest-only empty-group query from b5c3ef9b04 (scylladb#12477) to cqlpy before removal.",
+      "reason": "Covered by cqlpy test/cqlpy/cassandra_tests/validation/operations/select_group_by_test.py::testGroupByWithStaticColumnsWithPaging (same origin, superset of queries, also reproduces #21267). RF=3 on 3 nodes gives no distributed value. The dtest-only empty-group query from b5c3ef9b04 (scylladb#12477) needs no port: the cqlpy test asserts that partition 3, missing from its 'WHERE a IN (1, 2, 3, 4)' GROUP BY a / a, b count(s) queries, yields no group at page sizes 1-9, and test_aggregate.py::test_count_and_group_by_row_none / _partition_none reproduce #12477 directly.",
       "issues": [],
       "jira": "DTEST-630"
     },
@@ -485,19 +485,23 @@
       "duplicates": [
         {
           "path": "test/cqlpy/cassandra_tests/validation/operations/select_limit_test.py::testPerPartitionLimitWithStaticDataAndPaging",
-          "coverage": "full",
-          "note": "Static-only partitions, SELECT * and IN, page sizes 1..7, exact rows asserted (with PER PARTITION LIMIT 2, which is a no-op for 1-row partitions)."
+          "coverage": "partial",
+          "note": "Static-only partitions, SELECT * at page sizes 1..7, exact rows, but always with PER PARTITION LIMIT, which forces the non-fast-path result builder (select_statement.cc:608); plain SELECT */IN without it is not asserted."
         },
         {
           "path": "test/cqlpy/test_scan.py::test_scan_ending_with_static_row",
           "coverage": "partial",
-          "note": "100 static-only partitions paged fetch_size=10 (scylladb#9482), only checks no error."
+          "note": "100 static-only partitions, plain paged full scan fetch_size=10 (scylladb#9482) on the result_generator fast path, but asserts no rows (only that it completes); no IN."
         }
       ],
-      "decision": "RED",
-      "reason": "Scenario (paging over static-only partitions, full scan + IN) covered by cqlpy select_limit_test.py::testPerPartitionLimitWithStaticDataAndPaging (more page sizes, exact rows) and test_scan.py::test_scan_ending_with_static_row; C*-origin bug, single-node CQL check with no distributed aspect.",
+      "decision": "YELLOW",
+      "reason": "Kept in scylla-dtest#8064: removing it would leave a gap: it is the only test asserting the rows of a plain paged SELECT * / IN over static-only partitions; without PER PARTITION LIMIT or GROUP BY a trivial selection takes the result_generator fast path (scylla cql3/statements/select_statement.cc:608), while cqlpy select_limit_test.py::testPerPartitionLimitWithStaticDataAndPaging adds PER PARTITION LIMIT 2 (other path), test_scan.py::test_scan_ending_with_static_row takes the fast path but asserts nothing (no IN either) and select_group_by_test.py::testGroupByWithStaticColumnsWithPaging uses GROUP BY. C*-origin bug (CASSANDRA-10381); RF=3 on 3 nodes adds no distributed aspect: a cqlpy test of plain paged SELECT * and IN over static-only partitions would replace it.",
       "issues": [],
-      "jira": "DTEST-631"
+      "jira": "DTEST-631",
+      "kept": {
+        "pr": 8064,
+        "gap": true
+      }
     },
     "TestPagingDatasetChanges::test_cell_ttl_expiry_during_paging": {
       "description": "3-node RF=3 CL=ALL. 3 partitions x 500 rows; IN query fetch_size=500. After page 1, sets TTL 10 on two regular cells of all rows of page 3, reads page 2, sleeps ttl+2, reads page 3 and asserts those cells are now null while rows remain. Guards that expiry is evaluated per page (query time) during a paged read.",
