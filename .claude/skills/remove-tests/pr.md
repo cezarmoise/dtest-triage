@@ -22,14 +22,19 @@ has binary files).
       `possible candidates`: the other references are in files with their own same-named def. Check they don't
       reach this one (no import, no subclass), then strip with `--force`.
       `still referenced` = in use: keep it (`--force` only when the hit is an unrelated same-named def).
-      Helpers shared with a sibling PR's tests (handoff Notes): keep, even if dead after this PR.
+      Helpers shared with a sibling PR's tests (handoff Notes): keep, even if dead after this PR; once the sibling
+      merges, drop them here (step 7). Last test of the file gone → `git rm` the file in this commit, and `git grep`
+      its name (CI lists, docs).
    c. Message file (`git commit -F`):
       - subject `<file stem>: remove <test>` (e.g. `alternator_tests: remove test_x`);
       - body wrapped at 72 (URLs, identifiers may run over), from the material:
-        covered: `Covered by <repo> <test id>: <what it checks>.` with the permalink on its own line; then what the
-        dtest checked that the duplicate doesn't, if the note/reason says so, and other facts from the reason
-        (bug, slow, params running the same check).
-        bug: what's wrong (the `bug` issue) and why fixing it isn't worth it (reason).
+        covered: `Covered by <repo> <test id>: <what it checks>.` with the permalink on its own line. Cite the
+        closest test (same flow, counts, cluster shape), not just one that touches the feature: reviewers check
+        (#7850: 5 of 8 citations wrong). Then what the dtest checked that the duplicate doesn't (the body's gap
+        for this test, if any: the message is the durable record, the body isn't), and other facts from the
+        reason (bug, slow, params running the same check).
+        bug: what's wrong (the `bug` issue) and why fixing it isn't worth it (reason). Say exactly what it never
+        checks; not "can't fail" (it still fails on errors, crashes, log errors at teardown).
         other: why it's obsolete or low value, with the evidence (commit, PR, issue).
         Removed helpers: `It was the last user of <X>, drop it.`
       - no Jira keys, no Co-authored-by, no Signed-off-by.
@@ -68,8 +73,12 @@ has binary files).
      coverage → step 2a. CI needs the test → stop and ask the user before pushing.
 2a. Gap: removing the test leaves something untested: the cited duplicates miss its main scenario or assertion (check
    in the sources what only it checks), or runs it under other conditions (tablets vs vnodes, skipped in release,
-   an early return: prompt.md step 5). A smaller difference (an extra restart, a check of a side effect) isn't a
-   gap: it goes in the body's gaps. Unsure → ask the user. A gap → keep the test, without asking (a test with a dev verdict, `review` in the material: ask):
+   an early return, one node instead of a cluster, outside gating: prompt.md step 5). A smaller difference (an extra
+   restart, a check of a side effect) isn't a gap: it goes in the body's gaps. Unsure → ask the user.
+   Only gap = it's the last `next_gating` test of a scenario: ask the user whether to move `@pytest.mark.next_gating`
+   to a kept test running the same flow (then remove it), or (slow, unique) to replace its mark with
+   `@unmark.next_gating  # <why it stays>` (#7916) instead of removing it; either is its own commit, named in the body.
+   Any other gap → keep the test, without asking (a test with a dev verdict, `review` in the material: ask):
    - drop its commit as in `/home/cezar/github/dtest-triage/.claude/skills/removal-prs/review.md` step 3b (rebase
      `--onto`, restore helpers later commits removed, fix their messages), then step 2's checks on the remaining
      tests. None left → don't push or open a PR (steps 3-5); go on with Jira and the report.
@@ -89,6 +98,8 @@ has binary files).
      permalink." (adapt for bug/other).
    - Table `| dtest | covered by |` (or `| dtest | why |`), tests as `<file stem>::<test>`.
    - Gaps worth a look: minor differences only (step 2a), from notes/reasons. A lost check or mode is a gap: step 2a.
+     Each says why it's low risk, with evidence (the scylla code path is shared, a kept test covers it in gating):
+     a bare list invites "have we looked?" (#8067).
    - Removed helpers and dead-but-kept code.
    - One `Closes: <key>` line per key of the handoff's Closes, except keys of kept tests.
    - Sections of `.github/pull_request_template.md`. Testing: tick only what ran: pre-commit ruff, `collect-diff`
@@ -120,10 +131,13 @@ has binary files).
    - `dup`: a cited duplicate that doesn't cover it (`coverage: none`/`partial`), or a better one you cited;
    - `claim`: a wrong fact in reason/issues (scylladb#6022 is about decommission, not removenode);
    - `issue`: a bug/note found in the test that the material lacks;
-   - `followup`: work left (a helper dead once a sibling PR merges).
+   - `followup`: work left (a scylla `test/` test to add before a kept test can go).
    Evidence = permalinks, shas, issue links. Wording fixes of your own messages aren't items. Nothing → no report.
    Then send it: `herdr agent prompt <handoff Report to> "Triage report from <branch> (PR #<n> | no PR): <what you
    did, one line per kept test: commit dropped, Jira key closed or left open>. Read <file> and apply it: follow
    /home/cezar/github/dtest-triage/.claude/skills/remove-tests/feedback.md."` (no `--wait`).
    `agent_blocked` → `herdr agent wait <pane> --until idle --until working --timeout 600000`, retry once. No
    `Report to`, or it fails → say so in the reply: the file waits in the inbox for `/weekly`.
+7. Sibling PRs (handoff Notes) merging while this one is open: rebase on `upstream/next`, resolve, and in a new
+   commit drop the helpers now dead here (step 1b) or the whole file if no test is left; don't leave it to a
+   follow-up (reviewers ask for it). `git push --force-with-lease origin <branch>`, then a PR comment saying what changed.

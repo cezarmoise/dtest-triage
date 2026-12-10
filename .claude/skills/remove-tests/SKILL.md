@@ -53,7 +53,7 @@ One PR = one removal kind (`R select` kind column), so reviewers judge one kind 
    ```
    Several PRs on the same file (one per kind): name the sibling branches in Notes, and the helpers only the
    tests of two PRs use (`git grep` callers at upstream/next, also helpers reached only through them): each PR
-   keeps them, they go in a follow-up once both merge.
+   keeps them; whichever PR is still open when the other merges drops them (pr.md step 7).
 7. Herdr: `test "$HERDR_ENV" = 1`, else stop and give the user the worktree and handoff paths.
    - `herdr worktree open --cwd ~/github/scylla-dtest --path <path> --label <branch> --no-focus` →
      `.result.root_pane.pane_id`. `already_open: true` → stop, report.

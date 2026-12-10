@@ -29,7 +29,10 @@ For EACH of those tests:
    `full` only if the duplicate runs the dtest's code path under the same conditions; read its setup, not just its
    steps: tablets vs vnodes (`test/cluster` creates keyspaces on tablets unless the test opts out; tablets skip
    cleanup and other vnode-only paths), build mode (error-injection tests skip release; the dtest runs in release),
-   early returns or skips in the code it calls. A mismatch → `partial`, note = what it misses.
+   cluster shape (cqlpy and boost run on one node: no RF>1, no non-replica coordinator, no cross-node reads or
+   paging), early returns or skips in the code it calls. A mismatch → `partial`, note = what it misses.
+   Gating: a `next_gating` dtest whose only cover is outside gating (another dtest's `dtest_full`) or a scylla test
+   with another cluster shape → `partial` (note: the gating coverage it takes away).
 6. Decision (one per test function, all params together):
    - RED: scylla test fully covers same scenario; tested feature/option/cmd removed; flaky + low-value assertion;
      slow + redundant (covered elsewhere, incl. other dtests); tests Cassandra-only behavior.
@@ -37,7 +40,9 @@ For EACH of those tests:
    - GREEN: unique coverage of live behavior.
    Tests CI depends on are GREEN whatever their coverage, reason starting `Smoke test:` + the dependency (the
    `dtest_smoke` tests: the Jenkinsfile PR CI fallback runs `-m dtest_smoke bootstrap_test.py`).
-   Harness/driver-only tests stay YELLOW; cqlsh tests ported to scylla-cqlsh count as full coverage.
+   Harness/driver-only tests stay YELLOW. cqlsh tests copied in scylla-cqlsh / cqlsh-rs are `partial` (YELLOW):
+   their CI doesn't run on scylla core PRs, and dtest also covers the cqlsh packaged with scylla (fruch, #7961);
+   full only once scylla `test/` runs them.
    `manager_*` tests: scylla-manager integration tests against real Scylla count as scylla tests (full → RED);
    service-level ones with a mock runner are partial. Path: `scylla-manager@<short sha> <path>::<test>`.
    Every YELLOW/RED needs concrete evidence (paths, shas, issue links). Don't guess — if unsure, YELLOW.
