@@ -74,7 +74,8 @@
         "e4a2574a81": "helpers adjusted for tablets (cdc_streams table for tablets, skip vnode check when tablets)",
         "5172ba88e2": "enable CDC tests with tablets",
         "4be3f1bfca": "writer windows 15s->5s (WRITE_SECONDS); check_that_all_writes_were_recorded asserts >=50 confirmed writes (MIN_WRITES), so a starved writer can't leave the checks vacuous",
-        "78b71a989f": "ring_delay_ms 5000 (fixture) -> 0 via class @cluster_options marker (effective via conftest 9e808c8e): generations start at 'now'; no write crosses a gen switch here, scenario unchanged"
+        "78b71a989f": "ring_delay_ms 5000 (fixture) -> 0 via class @cluster_options marker (effective via conftest 9e808c8e): generations start at 'now'; no write crosses a gen switch here, scenario unchanged",
+        "ff9833f87c": "add @next_gating, moved from test_simple_cdc_with_preimage (removed in #8068); test body unchanged"
       },
       "relevance": "CDC with schema changes is live; runs with vnodes and tablets (helpers branch on keyspace_has_tablets). system_distributed.cdc_streams_descriptions_v2 / system.cdc_streams still used.",
       "duplicates": [
@@ -91,11 +92,16 @@
         {
           "path": "cdc_test.py::TestCdc::test_add_field_with_cdc",
           "coverage": "partial",
-          "note": "same schema_change_template, 10 writers, gating"
+          "note": "same schema_change_template, 10 writers on overlapping keys, both next_gating; no preimage, so it skips the preimage read-before-write path"
+        },
+        {
+          "path": "test/boost/cdc_test.cc::test_pre_post_image_logging",
+          "coverage": "partial",
+          "note": "real preimage content checks on overwrites (which this dtest never does); single-node boost test, no 3-node/multi-DC, no concurrent ALTER"
         }
       ],
       "decision": "YELLOW",
-      "reason": "Same template as gating test_add_field_with_cdc; preimage adds only read-before-write path, content never verified. 116 runs 100% pass ~67s in dtest-release(-with-raft). Stats pre-date 4be3f1bfca/78b71a989f (2026-11-01: 5s windows, lower ring_delay), so runtimes will drop; new asserts fix no recorded issue. Bug: preimage variant is a near no-op for preimage: with_preimage uses 1 writer whose keys i=0,1,2.. are each written once, so no existing row is ever updated -> check_preimage's 'len(writes)>1' branch (preimage content assertion) never runs; only diff vs non-preimage variant is 1 writer instead of 10. Note: run_writes_with_counting (cdc_test.py ~L645) tolerates InvalidRequest 'cdc: attempted to get a stream from an earlier generation...' - message removed from scylla in 330a37b5c9 (2024-01-23, writes to previous gens allowed) -> dead branch.",
+      "reason": "Per Evgeniy Naydanov (enaydanov) https://github.com/scylladb/scylla-dtest/pull/8068#pullrequestreview-6277209110: it covers test_simple_cdc_with_preimage (removed in #8068), so removing it needs its own dev review. #8068 (ff9833f87c) moved next_gating onto it: it is now the only gating dtest running CDC preimage on 3 nodes / multi-DC (other gated preimage tests are single-node test_cdc_large_values.py; the other *_and_preimage cdc_test tests aren't gated). Partial overlap otherwise: same template as gating test_add_field_with_cdc, preimage adds only the read-before-write path, content never verified (preimage-on-overwrite content is covered by scylla test/boost/cdc_test.cc::test_pre_post_image_logging). 256 runs 100% pass, ~48s avg in dtest-release(-with-raft); no gating-job runs recorded yet. Bug: preimage variant is a near no-op for preimage: with_preimage uses 1 writer whose keys i=0,1,2.. are each written once (cdc_test.py:477-479), so no existing row is ever updated -> check_preimage's 'len(writes)>1' branch (cdc_test.py:560-568) never runs; only diff vs non-preimage variant is 1 writer instead of 10. Note: run_writes_with_counting (cdc_test.py:516) tolerates InvalidRequest 'cdc: attempted to get a stream from an earlier generation...' - message removed from scylla in 330a37b5c9 (2024-01-23, writes to previous gens allowed) -> dead branch.",
       "issues": [
         {
           "kind": "bug",
@@ -714,5 +720,5 @@
   },
   "analyzed_at": "2026-12-10",
   "scylla_rev": "f1b9c9e80f",
-  "dtest_rev": "a0865f93b5e835878e5843e2173ad612820d0352"
+  "dtest_rev": "1b6375948239b0cb6912ec395b8a6f93ff8a0918"
 }
