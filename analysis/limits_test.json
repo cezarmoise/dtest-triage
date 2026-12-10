@@ -1,8 +1,8 @@
 {
   "file": "limits_test.py",
-  "analyzed_at": "2026-11-23",
+  "analyzed_at": "2026-12-10",
   "scylla_rev": "f1b9c9e80f",
-  "dtest_rev": "a0865f93b5e835878e5843e2173ad612820d0352",
+  "dtest_rev": "1b6375948239b0cb6912ec395b8a6f93ff8a0918",
   "tests": {
     "TestLimits::test_accepted_large_request": {
       "description": "Single node, --smp 2, --memory 2G, --commitlog-total-space-in-mb 1024, run over SSL and non-SSL CQL. Inserts a ~30MB text value (bigger than half a commitlog segment, i.e. oversized/fragmented commitlog entry), reads it back from a new session and asserts equality, then overwrites with a 6MB value and reads it back. Guards scylladb/scylladb#19472 (commitlog: handle oversized entries) end-to-end through CQL, incl. large TLS frames.",
@@ -13,6 +13,7 @@
         "summary": "Added as a 'semi-copy' of test_request_too_large when commitlog started accepting oversized mutations (scylladb#19472); fixes scylla-dtest#4953."
       },
       "commits": {
+        "1b6375948": "file-level: SSL helper switched to PROTOCOL_TLS_CLIENT (negotiates TLS 1.3), dropping the TLSv1_2 workaround for fixed python-driver#261; large SSL requests now go over TLS 1.3 (#8072)",
         "eccda80e42": "formatting (ruff 0.9.4, string concat joined)",
         "752dce7bb4": "origin: new test asserting 30MB insert succeeds with 1GB commitlog",
         "a9b0676fc1": "file-level: SSL helper create_cql_session_with_ssl reverted to PROTOCOL_TLSv1_2 as workaround for python-driver#261",
@@ -33,15 +34,8 @@
         }
       ],
       "decision": "YELLOW",
-      "reason": "Mostly overlaps scylla's ported commitlog_test big-mutation tests and boost oversized-entry tests; only the SSL large-frame path is unique. Note: SSL helper (limits_test.py create_cql_session_with_ssl) still forces deprecated ssl.PROTOCOL_TLSv1_2 as workaround for python-driver#261, which is CLOSED (a9b0676fc1).",
-      "issues": [
-        {
-          "kind": "note",
-          "tag": "other",
-          "ref": "limits_test.py:224",
-          "text": "create_cql_session_with_ssl forces deprecated PROTOCOL_TLSv1_2 as workaround for closed python-driver#261"
-        }
-      ]
+      "reason": "Mostly overlaps scylla's ported commitlog_test big-mutation tests and boost oversized-entry tests; only the SSL large-frame path is unique (now over TLS 1.3 since 1b6375948).",
+      "issues": []
     },
     "TestLimits::test_max_columns_and_query_parameters": {
       "description": "Single node (4G, long request/raft timeouts). Creates tables with 2^n-1 columns for n=1..16 (up to 65535 int columns), inserts one row with all columns, drops the table; at 131071 columns expects CREATE TABLE to fail with raft 'Command size N is greater than the configured limit M'. Guards schema changes with very wide tables and the group0 max command size limit (max_command_size = schema commitlog max_record_size/2).",
@@ -112,6 +106,7 @@
         "summary": "Test that too-large CQL request (>10% shard memory) gets connection closed, SSL and non-SSL (scylla commit fa29b79c2)."
       },
       "commits": {
+        "1b6375948": "file-level: SSL helper switched to PROTOCOL_TLS_CLIENT (negotiates TLS 1.3), dropping the TLSv1_2 workaround for fixed python-driver#261; large SSL requests now go over TLS 1.3 (#8072)",
         "eccda80e42": "formatting (ruff 0.9.4)",
         "ef7a42edb9": "also accept InvalidRequest ('request size too large' from CQL shedding)",
         "752dce7bb4": "rewrite: limit commitlog to 60MB total so oversized mutation fails in commitlog, docstring updated",
@@ -137,7 +132,7 @@
         }
       ],
       "decision": "YELLOW",
-      "reason": "Assertion is weak: accepts any of NoHostAvailable/WriteFailure/InvalidRequest, so it can't tell which path rejected the request. With default 512MB/shard the shed limit is ~48MB (msg in ef7a42edb9) vs ~62MB estimate for the 30MB frame, so CQL shedding (covered by cqlpy test_shed_too_large_request) likely always fires first and the 60MB-commitlog path is never reached. Note: SSL helper uses deprecated PROTOCOL_TLSv1_2 workaround for CLOSED python-driver#261.",
+      "reason": "Assertion is weak: accepts any of NoHostAvailable/WriteFailure/InvalidRequest, so it can't tell which path rejected the request. With default 512MB/shard the shed limit is ~48MB (msg in ef7a42edb9) vs ~62MB estimate for the 30MB frame, so CQL shedding (covered by cqlpy test_shed_too_large_request) likely always fires first and the 60MB-commitlog path is never reached.",
       "issues": [
         {
           "kind": "bug",
@@ -150,12 +145,6 @@
           "tag": "wrong-scenario",
           "ref": "limits_test.py:202",
           "text": "with 512MB/shard CQL shedding (~48MB limit) likely fires first; 60MB-commitlog disk-space path never reached"
-        },
-        {
-          "kind": "note",
-          "tag": "other",
-          "ref": "limits_test.py:224",
-          "text": "create_cql_session_with_ssl forces deprecated PROTOCOL_TLSv1_2 as workaround for closed python-driver#261"
         }
       ]
     },
