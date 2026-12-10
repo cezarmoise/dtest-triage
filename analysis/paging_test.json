@@ -29,8 +29,8 @@
       "duplicates": [
         {
           "path": "test/cqlpy/cassandra_tests/validation/operations/select_group_by_test.py::testGroupByWithPaging",
-          "coverage": "full",
-          "note": "Same Cassandra source (GroupByTest.testGroupByWithPaging), nearly the same data (dtest: row (1,3,2,12) without e, range delete c=2, partition 5 vs 3 deleted), page sizes 1..9, near-superset of queries; not xfail. dtest-only extras are other limit values of shapes cqlpy runs: PER PARTITION LIMIT/LIMIT combos on IN queries without aggregates, full-range aggregates GROUP BY a, b PER PARTITION LIMIT 2 [LIMIT 3|5|10], GROUP BY a, b PER PARTITION LIMIT 1 without aggregates, WHERE a = 1 GROUP BY a, b, c PER PARTITION LIMIT 3."
+          "coverage": "partial",
+          "note": "Same Cassandra source (GroupByTest.testGroupByWithPaging), nearly the same data (dtest: row (1,3,2,12) without e, range delete c=2, partition 5 vs 3 deleted), page sizes 1..9, near-superset of queries; not xfail. dtest-only extras are other limit values of shapes cqlpy runs: PER PARTITION LIMIT/LIMIT combos on IN queries without aggregates, full-range aggregates GROUP BY a, b PER PARTITION LIMIT 2 [LIMIT 3|5|10], GROUP BY a, b PER PARTITION LIMIT 1 without aggregates, WHERE a = 1 GROUP BY a, b, c PER PARTITION LIMIT 3. Gap (per the review): single node with tablets, not 3 nodes RF=3 over vnodes."
         },
         {
           "path": "test/cqlpy/cassandra_tests/validation/operations/select_group_by_test.py::testGroupByWithoutPaging",
@@ -43,8 +43,8 @@
           "note": "GROUP BY+LIMIT+paging"
         }
       ],
-      "decision": "RED",
-      "reason": "Fully covered by cqlpy port test/cqlpy/cassandra_tests/validation/operations/select_group_by_test.py::testGroupByWithPaging (same C* origin, nearly the same data, more page sizes, near-superset of queries; dtest-only extras are other LIMIT/PER PARTITION LIMIT values of the same query shapes). RF=3 on 3 nodes (1de3e4d869) means no real distributed aspect. Note: missing space in 'count(a)FROM' queries (harmless).",
+      "decision": "GREEN",
+      "reason": "Per Evgeniy Naydanov (enaydanov) https://github.com/scylladb/scylla-dtest/pull/8064#issuecomment-7576927242: with #8063 merged it is the last gating GROUP BY dtest (the other is in secondary_indexes_test.py, not gating); scylla test/cluster has no GROUP BY test and cqlpy runs on one node with tablets, so GROUP BY paging on 3 nodes with RF=3 over a vnodes keyspace would be tested nowhere; keep it, or add a scylla cluster test first. Note: missing space in 'count(a)FROM' queries (harmless).",
       "issues": [
         {
           "kind": "note",
@@ -53,7 +53,14 @@
           "text": "Missing space in 'count(a)FROM' queries (harmless)."
         }
       ],
-      "jira": "DTEST-628"
+      "jira": "DTEST-628",
+      "review": {
+        "by": "Evgeniy Naydanov (enaydanov)",
+        "url": "https://github.com/scylladb/scylla-dtest/pull/8064#issuecomment-7576927242",
+        "date": "2026-12-10",
+        "pr": 8064,
+        "verdict": "keep"
+      }
     },
     "TestPagingData::test_group_by_with_range_name_query_paging": {
       "description": "3-node RF=3 CL=QUORUM. 4x4x4 rows, partition a=3 deleted; for page sizes 2..10 runs GROUP BY queries with ALLOW FILTERING on b=/b IN and c IN, with LIMIT and PER PARTITION LIMIT, asserting exact rows. Port of Cassandra CASSANDRA-10707 GROUP BY 'range names query' paging test.",
