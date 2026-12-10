@@ -22,6 +22,8 @@ For EACH of those tests:
    (helpers, fixtures, class marks); skip the rest.
 4. Relevance: is the behavior still in scylla? grep scylla for the feature, config options, REST/nodetool
    commands, log messages the test relies on. Note feature removals/replacements (e.g. vnodes vs tablets).
+   "The setup of bug X can't happen anymore": check current defaults too (table audit, on by default since 2026.2,
+   creates an NTS `audit` keyspace on every cluster: #8047).
 5. Duplicates: search scylla `test/` for tests covering the same scenario
    (`git -C ~/github/scylladb grep -il dtest upstream/master -- test/`, `git -C ~/github/scylladb log --grep=<keyword> upstream/master`,
    keyword grep in test dirs).
@@ -31,6 +33,8 @@ For EACH of those tests:
    cleanup and other vnode-only paths), build mode (error-injection tests skip release; the dtest runs in release),
    cluster shape (cqlpy and boost run on one node: no RF>1, no non-replica coordinator, no cross-node reads or
    paging), early returns or skips in the code it calls. A mismatch → `partial`, note = what it misses.
+   It must also assert something: a cited test whose expected result is empty (a string key compared with a
+   number, #7843) or that only checks for no error covers nothing.
    Gating: a `next_gating` dtest whose only cover is outside gating (another dtest's `dtest_full`) or a scylla test
    with another cluster shape → `partial` (note: the gating coverage it takes away).
 6. Decision (one per test function, all params together):
@@ -44,7 +48,10 @@ For EACH of those tests:
    their CI doesn't run on scylla core PRs, and dtest also covers the cqlsh packaged with scylla (fruch, #7961);
    full only once scylla `test/` runs them.
    `manager_*` tests: scylla-manager integration tests against real Scylla count as scylla tests (full → RED);
-   service-level ones with a mock runner are partial. Path: `scylla-manager@<short sha> <path>::<test>`.
+   service-level ones with a mock runner are partial. Integration tests call service methods, not sctool or the
+   SM API, so the dtest is the only end-to-end path: a dtest that is the last to run an sctool command
+   (`sctool backup validate`) or to check a status cloud alerts on (healthcheck TIMEOUT) is partial
+   (Michal-Leszczynski, #7842). Path: `scylla-manager@<short sha> <path>::<test>`.
    Every YELLOW/RED needs concrete evidence (paths, shas, issue links). Don't guess — if unsure, YELLOW.
 7. Issues found in the test or its helpers (class-level issues apply to every test of the class): list each in
    `issues` as `{"kind", "tag", "ref", "text"}` (ref = file:line, sha or issue link; text ≤ ~25 words), and mention

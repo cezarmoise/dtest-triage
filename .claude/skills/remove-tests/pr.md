@@ -34,7 +34,8 @@ has binary files).
         for this test, if any: the message is the durable record, the body isn't), and other facts from the
         reason (bug, slow, params running the same check).
         bug: what's wrong (the `bug` issue) and why fixing it isn't worth it (reason). Say exactly what it never
-        checks; not "can't fail" (it still fails on errors, crashes, log errors at teardown).
+        checks; not "can't fail" (it still fails on errors, crashes, log errors at teardown). A scylla bug behind
+        it: name the issue (scylladb/scylladb#N), not open fix PRs (they change; list them in the body, #7918).
         other: why it's obsolete or low value, with the evidence (commit, PR, issue).
         Removed helpers: `It was the last user of <X>, drop it.`
       - no Jira keys, no Co-authored-by, no Signed-off-by.
@@ -57,8 +58,13 @@ has binary files).
        whole repo, incl. `Jenkinsfile`, `*.groovy`, `*.yaml`, `pytest.ini`, `conftest.py`, docs. A CI stage that
        selects them (e.g. `-m dtest_smoke bootstrap_test.py`) would collect nothing, or less than it expects.
      - dead branches: helpers the removed tests called with their own argument values (`node_action="stop"`,
-       `change="update"`): `git grep` the remaining callers; branches and helpers only those values reached go in
-       one last commit `<file stem>: drop dead code of <helper>` (not for helpers shared with a sibling PR).
+       `change="update"`): `git grep` the remaining callers; branches, helpers, parameters and default fallbacks
+       only those values reached go in one last commit `<file stem>: drop dead code of <helper>` (not for helpers
+       shared with a sibling PR). A kept twin of a removed test (ascending/descending, with/without X): its
+       docstring and parameters must still be true once its twin is gone (#7843).
+     - open PRs touching the same tests: `gh pr list -R scylladb/scylla-dtest --state open --search <file name>
+       --json number,title,labels,files`. One changes a removed test → name it in the body; it has backport labels
+       → ask the user: it should merge first, then rebase (#7842).
      - Qodo, an independent review (it caught coverage gaps the self-review missed): the `qodo:qodo-review` skill
        with `--repo scylladb/scylla-dtest` (origin is the fork: Qodo has no credentials for it),
        `--base $(git merge-base HEAD upstream/next)`, `--deep --full` (auto depth picks lite; `--deep` alone reused
@@ -92,19 +98,25 @@ has binary files).
      the user in the pane to run it with `!`. Other keys (shared with tests still removed or outside the PR) stay
      open: `/weekly` closes them once the analysis is updated. Either way, the key leaves the body's `Closes:`.
    - Report it (step 6, `kept` with `gap`), plus a `followup`: what to add to scylla `test/` before the test can go.
+   - The PR goes on with other tests and the kept test is in a touched file: add to its docstring why it stays (what
+     only it checks, the bug it found), in its own commit: the cover letter isn't kept after the merge (#7843).
+     Several followups: ask the user to open one SCYLLADB Jira item for them, and name it there and in the body.
 3. `git push -u origin <branch>` (origin = cezarmoise fork; never a bare `git push`).
 4. PR body file (Markdown):
    - 1-2 sentences: what is removed and why; "One commit per test; each message names the covering test with a
      permalink." (adapt for bug/other).
-   - Table `| dtest | covered by |` (or `| dtest | why |`), tests as `<file stem>::<test>`.
+   - Table `| dtest | avg | covered by |` (or `| dtest | avg | why |`), tests as `<file stem>::<test>`, avg = the
+     material's average duration: reviewers weigh the saved time against the lost coverage (#7842).
    - Gaps worth a look: minor differences only (step 2a), from notes/reasons. A lost check or mode is a gap: step 2a.
      Each says why it's low risk, with evidence (the scylla code path is shared, a kept test covers it in gating):
      a bare list invites "have we looked?" (#8067).
    - Removed helpers and dead-but-kept code.
    - One `Closes: <key>` line per key of the handoff's Closes, except keys of kept tests.
-   - Sections of `.github/pull_request_template.md`. Testing: tick only what ran: pre-commit ruff, `collect-diff`
-     (N tests / M items gone, nothing else); "No Jenkins run" unticked. Pre-checks: backport label ticked
-     (`backport/none`: test removals aren't backported), no debug code ticked, `test/tablets` / `test/no-tablets` not needed.
+   - Sections of `.github/pull_request_template.md`. Testing: tick only what ran: pre-commit ruff, `pytest
+     --collect-only` of the whole repo before/after (N tests / M items gone, nothing else); "No Jenkins run"
+     unticked. Pre-checks: the backport line ticked and reworded "I added the backport/none label (test removals
+     aren't backported)" (the template text reads as "all branches", #7920), no debug code ticked, `test/tablets` /
+     `test/no-tablets` not needed.
    Check the body like the messages (step 2): every claim, link and table row.
    Devs from history: the handoff Reviewers are mostly team leads; add 1-2 devs who know the code (per feature or
    test file, ≤ 4 in all). Candidates: authors of the covering tests (`git log --format='%h %an %ad' --date=short
