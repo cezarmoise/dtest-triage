@@ -19,7 +19,8 @@ give no verdict. Two devs disagree on a test → ask the user.
    the user answered by hand, verdicts not recorded yet). Per PR `R pr <n> > $T/pr-<n>.md`; read it all.
    NEW items = PR changes not done yet; verdicts come from every dev item.
 3. Verdict per test of the PR without a `review` (tests with one are final: leave them; a dev reversing a recorded
-   verdict in a later round → stop and ask the user):
+   verdict in a later round → stop and ask the user; the user agrees → the new `review` replaces it, and
+   `check_analysis.py` flags only those tests once, `review … dropped or changed` (it diffs against HEAD): commit anyway):
    - `keep`: the dev says not to remove it, with or without another action (move out of `next_gating`, fix it,
      "keep until scylla has test X"). The action goes in a follow-up PR (a removal PR stays one kind).
    - `remove`: the dev accepts the removal, also with text/code fixes (an APPROVED review with no remark on a test
