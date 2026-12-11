@@ -65,14 +65,19 @@ has binary files).
      - open PRs touching the same tests: `gh pr list -R scylladb/scylla-dtest --state open --search <file name>
        --json number,title,labels,files`. One changes a removed test → name it in the body; it has backport labels
        → ask the user: it should merge first, then rebase (#7842).
-     - Qodo, an independent review (it caught coverage gaps the self-review missed): the `qodo:qodo-review` skill
-       with `--repo scylladb/scylla-dtest` (origin is the fork: Qodo has no credentials for it),
-       `--base $(git merge-base HEAD upstream/next)`, `--deep --full` (auto depth picks lite; `--deep` alone reused
-       an earlier lite result), `--async --json`; poll `qodo review status <id> --json` (exit 2 = working) in a
-       background command. Every finding: check it in the sources; real → fix as below (a removed test that is
-       not really covered → step 2a); an accepted trade-off → it goes in the body's gaps. Fixed something → run
-       it again (incremental). Don't record dismissals in Qodo without the user.
-       Don't run the CodeRabbit CLI: on deletion-only diffs it reviews nothing ("No fresh detailed file review").
+     - Two independent reviews (they catch coverage gaps the self-review misses): 2 subagents (Agent tool), in
+       parallel, in this worktree; each gets the branch, `B=$(git merge-base HEAD upstream/next)` and the material
+       path, returns findings only (no edits, commits or pushes):
+       - CodeRabbit deep: `coderabbit:code-reviewer` agent, `coderabbit review --agent --deep --committed
+         --base-commit $B --context <material>` (without `--deep`, deletion-only diffs got no file review).
+         Not authenticated → ask the user.
+       - Coverage (`general-purpose`; give it the commits, not your conclusions): every claim of every message
+         checked at the cited sha (the test exists, the lines match, it checks what the message says), and per
+         removed test, whether the cited duplicates check its scenario and assertions under the same conditions
+         (`/home/cezar/github/dtest-triage/.claude/skills/analyze/prompt.md` step 5): lists wrong or unsupported
+         claims and every gap (what only the removed test checked).
+       Every finding: check it in the sources; real → fix as below (a removed test that is not really covered →
+       step 2a); an accepted trade-off → it goes in the body's gaps. Fixed something → run that review again.
      Wrong or unsupported claim → fix it: code → `git commit --fixup=<sha>`; message → `git commit --allow-empty -F <file>`, file =
      `amend! <old subject>`, blank line, new message (`-F` can't go with `--fixup`); then
      `GIT_SEQUENCE_EDITOR=true git rebase -q -i --autosquash $(git merge-base HEAD upstream/next)`. No real
