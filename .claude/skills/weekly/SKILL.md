@@ -41,8 +41,8 @@ Run from `~/github/dtest-triage`. `$T` = `~/.cache/claude/<session-id>`.
 8. Jira: `python3 scripts/jira_sync.py` (dry run; rules in its docstring) lists issues to close: DELETED tests →
    Done, issues with no RED test left → Won't Fix, parents with all
    sub-tasks done → Done. Check
-   the CLOSE lines, then `--apply` (auto mode blocks Jira writes: hand the user `! python3 scripts/jira_sync.py
-   --apply`). SKIP = key still on a RED/live test (e.g. MOVED copy): leave it open, report it.
+   the CLOSE lines, then run `--apply` yourself (prints nothing; a second dry run must list nothing). Blocked by
+   permissions → hand the user `! python3 scripts/jira_sync.py --apply`. SKIP = key still on a RED/live test (e.g. MOVED copy): leave it open, report it.
 9. Removal PRs: `python3 scripts/removal.py prs`; `new=` > 0, or `dev=` > 0 with `recorded=` < all → unhandled
    reviews: offer `/removal-prs <numbers>`. `CLEANUP` lines (closed/merged PRs): do the removal-prs skill's step 9.
    Reports of PR agents left in `/home/cezar/.cache/claude/dtest-triage-inbox/*.json` (not `done/`): apply each per
