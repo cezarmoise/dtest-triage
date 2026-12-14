@@ -1437,8 +1437,8 @@
       "duplicates": [
         {
           "path": "test/boost/sstable_compaction_test.cc::twcs_reshape_with_disjoint_set_test",
-          "coverage": "full",
-          "note": "Block added by 299ffb1e1a: 64 sstables in one bucket, intermixed small/big, asserts reshape job is the 32 small ones (strict and relaxed). Same conditions: reshape job selection is node-local; boost sstable_compaction_test has no mode limits, runs in release."
+          "coverage": "partial",
+          "note": "Covers the job selection on the same 32 small/32 big mix (block L4841-L4884 at c5c17d6db4, strict and relaxed) via get_reshaping_job on built sstables; no boot reshape, no ALTER. The e2e cover is the kept test_reshape_sstables_after_change_window_size_and_unit."
         },
         {
           "path": "compaction_additional_test.py::TestTimeWindowDataSegregation::test_reshape_sstables_after_change_window_size_and_unit",
@@ -1447,7 +1447,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Exactly the 32 small + 32 big sstables in one bucket scenario of boost twcs_reshape_with_disjoint_set_test (added by the guarded scylla commit 299ffb1e1a); e2e ALTER+restart flow is kept by sibling _and_unit. Note: failure message in run_flow_generate_and_reshape_twcs_sstables indexes sorted_sstables['large']['sstable'] (compaction_additional_test.py:1415) - KeyError instead of the assert message on failure. Bug: with a single reshape job the small-only check (found[:-1]) checks nothing and the last-bucket check is trivially true.",
+      "reason": "Fully covered by sibling test_reshape_sstables_after_change_window_size_and_unit (same ALTER window + restart + reshape-on-boot flow, different size distribution); the job selection on the same 32 small/32 big mix in one bucket is unit-tested by boost twcs_reshape_with_disjoint_set_test (added by the guarded scylla commit 299ffb1e1a). Note: failure message in run_flow_generate_and_reshape_twcs_sstables indexes sorted_sstables['large']['sstable'] (compaction_additional_test.py:1415) - KeyError instead of the assert message on failure. Bug: the last-job check ('contains all rest sstables') is effectively trivial (compaction_additional_test.py:1418-1422); the first-job small-only check works when several jobs are logged. Note: this flow caught a TWCS-to-ICS bug in development (no reshape job after widening the window), fixed by scylladb 5eabc78f35 with boost twcs_reshape_after_multi_window_compaction_test.",
       "issues": [
         {
           "kind": "note",
@@ -1459,7 +1459,13 @@
           "kind": "bug",
           "tag": "weak-check",
           "ref": "compaction_additional_test.py:1412",
-          "text": "With a single reshape job logged, the small-only check over found[:-1] checks nothing and last-bucket check is trivially true."
+          "text": "Weak check: the small-only check over found[:-1] works when several reshape jobs are logged (a local run logged two jobs of 32), but the last-job check ('contains all rest sstables') only asserts each listed sstable was small or large, so it's effectively trivial (fails only if an sstable appears in two jobs)."
+        },
+        {
+          "kind": "note",
+          "tag": "other",
+          "ref": "scylladb 5eabc78f35",
+          "text": "This reshape flow caught a bug during the TWCS-to-ICS series (merge scylladb 1bcf2a93da, 2026-11): no reshape job after widening the window following a major compaction; 5eabc78f35 fixed it before the series merged (its message cites these reshape dtests) and added boost twcs_reshape_after_multi_window_compaction_test. The kept _and_unit sibling still runs the flow."
         }
       ],
       "jira": "DTEST-875"
@@ -1493,7 +1499,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Slow (~114s) and redundant: third parametrization of the same helper flow; the selection logic is unit-tested by boost twcs_reshape_with_disjoint_set_test and the e2e path is kept by the _and_unit sibling. Note: same KeyError in the assert message (compaction_additional_test.py:1415); docstring says 80 small/16 large and window 96, actual distribution is 88 small/8 large windows and new window 100 (:2232-2248).",
+      "reason": "Slow (~114s) and redundant: third parametrization of the same helper flow; the selection logic is unit-tested by boost twcs_reshape_with_disjoint_set_test and the e2e path is kept by the _and_unit sibling. Bug: the last-job check ('contains all rest sstables') is effectively trivial (compaction_additional_test.py:1418-1422); the first-job small-only check works (a local run logged two jobs of 32). Note: same KeyError in the assert message (compaction_additional_test.py:1415); docstring says 80 small/16 large and window 96, actual distribution is 88 small/8 large windows and new window 100 (:2232-2248).",
       "issues": [
         {
           "kind": "note",
@@ -1505,7 +1511,7 @@
           "kind": "bug",
           "tag": "weak-check",
           "ref": "compaction_additional_test.py:1412",
-          "text": "With a single reshape job logged, the small-only check over found[:-1] checks nothing and last-bucket check is trivially true."
+          "text": "Weak check: the small-only check over found[:-1] works when several reshape jobs are logged (a local run logged two jobs of 32), but the last-job check ('contains all rest sstables') only asserts each listed sstable was small or large, so it's effectively trivial (fails only if an sstable appears in two jobs)."
         },
         {
           "kind": "note",

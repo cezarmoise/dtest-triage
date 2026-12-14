@@ -1048,9 +1048,14 @@
       "relevance": "Live: large_data_handler warnings 'Writing large {row|partition}' (db/large_data_handler.cc:649) and system.large_partitions; compaction_large_partition_warning_threshold_mb Used (db/config.cc:867).",
       "duplicates": [
         {
-          "path": "test/boost/cql_query_large_test.cc::test_large_data",
+          "path": "wide_rows_test.py::TestWideRows::test_large_partition_detector_with_full_compaction",
           "coverage": "full",
-          "note": "Large row/cell/partition recorded in system.large_rows/large_cells/large_partitions after flush; entries cleared after major compaction (same sstable-writer path)."
+          "note": "Single node, partition threshold set, large partition flushed + nodetool compact, checks system.large_partitions entry/size and 'Writing large partition' warning; gating via TWCS/ICS params. Row warning after major compaction: test_large_row_detector_with_full_compaction (wide_rows_test.py:1095-1122). Minor: wide_rows searches the whole log (from_mark 0), not only after the flush."
+        },
+        {
+          "path": "test/boost/cql_query_large_test.cc::test_large_data",
+          "coverage": "partial",
+          "note": "Checks large_rows/large_cells/large_partitions after flush and that they are cleared after delete + major compaction; no log warning, no record written by compaction."
         },
         {
           "path": "test/boost/cql_query_large_test.cc::test_large_partitions",
@@ -1060,11 +1065,11 @@
         {
           "path": "test/cqlpy/test_large_data_guardrail.py::test_partition_size_soft_limit_logs_warning",
           "coverage": "partial",
-          "note": "Warning log for partition above compaction_large_partition_warning_threshold_mb."
+          "note": "Large-data guardrail warning ('Large data guardrail' log) for a partition above compaction_large_partition_warning_threshold_mb after flush; not the sstable-writer 'Writing large partition' warning, no compaction."
         }
       ],
       "decision": "RED",
-      "reason": "Covered by test/boost/cql_query_large_test.cc::test_large_data (large row/partition records, incl. compaction path) and cqlpy test_large_data_guardrail warning-log tests. Note: strategy param ignored - table created without compaction class (compaction_test.py:423), so 4 identical runs. Bug: pytest.approx(20974000, 50) sets rel=50 (5000%), size assert is a no-op (:605, c961f99c6c). Note: regex watches large *row* warning (row threshold default 10MB) though test sets partition threshold. Note (class-level): fixture sets start_rpc='true', Unused in scylla (db/config.cc:1288).",
+      "reason": "Fully covered by wide_rows_test.py::TestWideRows::test_large_partition_detector_with_full_compaction (partition threshold, large partition flushed + major compaction, checks the system.large_partitions entry and the 'Writing large partition' warning; in gating). Boost cql_query_large_test.cc::test_large_data (records after flush, cleared after major compaction) is partial; cqlpy test_large_data_guardrail.py checks the guardrail's 'Large data guardrail' warning, not the sstable-writer one. Note: strategy param ignored - table created without compaction class (compaction_test.py:423), so 4 identical runs. Bug: pytest.approx(20974000, 50) sets rel=50 (5000%), size assert is a no-op (:605, c961f99c6c). Note: regex watches large *row* warning (row threshold default 10MB) though test sets partition threshold. Note (class-level): fixture sets start_rpc='true', Unused in scylla (db/config.cc:1288).",
       "issues": [
         {
           "kind": "note",
