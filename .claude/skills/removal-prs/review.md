@@ -1,6 +1,7 @@
 # Apply a dev review to a removal PR (run by a Claude in the PR's scylla-dtest worktree)
 
-Input: the handoff (PR, worktree, branch, verdict per test, PR-level fixes, Closes keys to drop, Jira keys to close).
+Input: the handoff (PR, worktree, branch, merge conflict, verdict per test, PR-level fixes, Closes keys to drop,
+Jira keys to close).
 The verdicts are decided: don't re-argue them. The analysis is already updated and pushed: don't touch
 `~/github/dtest-triage` (except running its scripts) or the main `~/github/scylla-dtest` checkout.
 `R`, `V`, ruff/pytest/zsh rules, where your files go, commit message style, checks, backport labels, PR body sections: as in
@@ -8,9 +9,15 @@ The verdicts are decided: don't re-argue them. The analysis is already updated a
 (hook runs ruff; never `--no-verify`).
 
 0. State: `git fetch -q upstream next`; tree clean; `git rev-parse HEAD` = PR head
-   (`gh pr view <n> -R scylladb/scylla-dtest --json headRefOid,body,labels`), else stop and ask. Read the material
-   and the review threads it links. Base = `git merge-base HEAD upstream/next` (don't rebase onto a newer next).
-   Before rewriting: `git branch backup-<n> HEAD` (compare with it after the rewrite; delete it after the push).
+   (`gh pr view <n> -R scylladb/scylla-dtest --json headRefOid,body,labels,mergeable`), else stop and ask. Read the
+   material and the review threads it links. Before rewriting: `git branch backup-<n> HEAD` (compare with it after
+   the rewrite; delete it after the push).
+   Base = `git merge-base HEAD upstream/next`; don't rebase onto a newer next, unless `mergeable` is `CONFLICTING`
+   (handoff `Merge conflict: yes`; recheck, the handoff may be stale) and the PR stays open (not 3a): first
+   rebase as in pr.md step 7 (upstream changed a removed test → keep the removal, its change goes in the step 6
+   report if it bears on coverage; upstream already removed it → drop our commit, say so in the PR comment), then Base = `upstream/next`. The push
+   and the PR comment come with step 3 (one push). Only the conflict, no review items → steps 3b checks + push, 5
+   (the PR comment), 7.
 1. Reviewer-proposed diffs, messages and permalinks: check each against the tree and the cited code before using it
    (names imported, lines exist, claim true). Wrong or not applicable → don't apply, say why in the reply (step 7).
 2. Follow-up PR, per `keep + follow-up`:
@@ -69,5 +76,5 @@ The verdicts are decided: don't re-argue them. The analysis is already updated a
 6. Triage facts the review or your checks showed wrong beyond the decided verdicts (a cited duplicate that
    doesn't cover, a wrong claim, a new issue): report them as in pr.md step 6 (`kept` doesn't apply: the
    verdicts are recorded already).
-7. Reply in the pane: PR URLs (original: updated/closed; follow-up), Jira keys closed, per test what happened, what wasn't applied and
-   why, scylla follow-ups the dev proposed. Open PRs keep their worktrees.
+7. Reply in the pane: PR URLs (original: updated/closed, rebased; follow-up), Jira keys closed, per test what
+   happened, what wasn't applied and why, scylla follow-ups the dev proposed. Open PRs keep their worktrees.

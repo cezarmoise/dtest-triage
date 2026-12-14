@@ -42,6 +42,8 @@ prs: `#<n>  <reviewDecision>  new=<k>  dev=<d>  recorded=<r>/<t>  <branch>  work
   `review` from this PR.
   Then `LABELS #<n> <backport labels|->`: open removal PRs (with a remove commit) whose backport labels aren't
   exactly `backport/none` (test removals are never backported; follow-up PRs may be).
+  Then `CONFLICT[?] #<n> <branch>`: open triage PRs with merge conflicts with their base (`?`: GitHub hasn't
+  computed it yet, rerun in a few seconds).
   Then `UNLABELED #<n> <title>`: open PRs of AUTHOR with " remove " in the title but without the LABEL.
   Then `CLEANUP #<n> <MERGED|CLOSED> <branch> worktree=<path|-> origin=<yes|no>`: closed triage PRs whose
   branch still has a worktree, a local branch or an origin branch.
@@ -54,7 +56,7 @@ feedback FILE...: validate a PR agent's report for the triage (pr.md "Report bac
           claim     text = the correct fact for a wrong statement in reason/issues/description
           issue     "issue": {"kind": bug|note, "tag", "ref", "text"}: new issue in the test
           followup  work left for later (e.g. a helper shared with a sibling PR); "test" optional
-pr: markdown: state, branch, worktree, `Closes:` keys, review group logins (as info), tests (commit subject → TEST, decision, jira, review),
+pr: markdown: state, mergeable (CONFLICTING = merge conflicts), branch, worktree, `Closes:` keys, review group logins (as info), tests (commit subject → TEST, decision, jira, review),
   then every human review/comment (NEW = after the author's last comment or commit) with its URL and full body.
 """
 import argparse
@@ -66,6 +68,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from collections import Counter, defaultdict
 from datetime import date
 from fnmatch import fnmatchcase
@@ -606,7 +609,7 @@ def triage_prs(state, fields):
 def removal_prs(state="open"):
     # commits per PR: the list query with commits exceeds GraphQL's node limit
     return [dict(p, commits=commits(p["number"]))
-            for p in triage_prs(state, "number,title,state,headRefName,reviewDecision,body,labels")]
+            for p in triage_prs(state, "number,title,state,headRefName,reviewDecision,body,labels,mergeable")]
 
 
 def commits(n):
@@ -661,6 +664,8 @@ def cmd_prs(a):
         if (p["state"] == "OPEN" and bp != {"backport/none"}
                 and any(REMOVE_SUBJECT.match(c["subject"]) for c in p["commits"])):
             labels.append(f"LABELS #{p['number']} {' '.join(sorted(bp)) or '-'}")
+        if p["state"] == "OPEN" and p["mergeable"] != "MERGEABLE":
+            labels.append(f"CONFLICT{'?' if p['mergeable'] == 'UNKNOWN' else ''} #{p['number']} {p['headRefName']}")
     for x in labels:
         print(x)
     for p in gh_json("pr", "list", "-R", GH_REPO, "--author", AUTHOR, "--state", "open", "--limit", "500",
@@ -680,12 +685,16 @@ def cmd_prs(a):
 
 
 def cmd_pr(a):
-    p = gh_json("pr", "view", str(a.number), "-R", GH_REPO, "--json",
-                "number,title,state,headRefName,reviewDecision,body,labels,url")
+    for _ in range(5):  # mergeable is UNKNOWN until GitHub computes it
+        p = gh_json("pr", "view", str(a.number), "-R", GH_REPO, "--json",
+                    "number,title,state,headRefName,reviewDecision,body,labels,url,mergeable")
+        if p["mergeable"] != "UNKNOWN" or p["state"] != "OPEN":
+            break
+        time.sleep(3)
     p["commits"] = commits(a.number)
     human, last = activity(a.number, p["commits"])
     tests = [t for _, cands in pr_tests(p["commits"]) for t in cands]
-    print(f"# #{p['number']} {p['title']}\n{p['url']} · {p['state']} · {p['reviewDecision'] or '-'} · "
+    print(f"# #{p['number']} {p['title']}\n{p['url']} · {p['state']} · {p['reviewDecision'] or '-'} · mergeable {p['mergeable']} · "
           f"labels {', '.join(x['name'] for x in p['labels']) or '-'}\n"
           f"branch `{p['headRefName']}` · worktree `{worktrees().get(p['headRefName'], '-')}` · "
           f"Closes: {' '.join(re.findall(r'^Closes: (\S+)', p['body'], re.M)) or '-'} · "

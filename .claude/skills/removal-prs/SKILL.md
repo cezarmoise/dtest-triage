@@ -16,7 +16,9 @@ give no verdict. Two devs disagree on a test → ask the user.
 1. Sync: `git pull --rebase -q`; `git -C ~/github/scylla-dtest fetch -q upstream next`;
    `git -C ~/github/scylladb fetch -q upstream master`.
 2. PRs: the given numbers, else `R prs` lines with `new=` > 0, or `dev=` > 0 and `recorded=` < all (a review
-   the user answered by hand, verdicts not recorded yet). Per PR `R pr <n> > $T/pr-<n>.md`; read it all.
+   the user answered by hand, verdicts not recorded yet), or a `CONFLICT #<n>` line (merge conflicts with `next`:
+   rebase only, if nothing else; `CONFLICT?` = not computed yet: rerun `R prs` once).
+   Per PR `R pr <n> > $T/pr-<n>.md`; read it all; header `mergeable CONFLICTING` → handoff `Merge conflict: yes`.
    NEW items = PR changes not done yet; verdicts come from every dev item.
 3. Verdict per test of the PR without a `review` (tests with one are final: leave them; a dev reversing a recorded
    verdict in a later round → stop and ask the user; the user agrees → the new `review` replaces it, and
@@ -46,9 +48,9 @@ give no verdict. Two devs disagree on a test → ask the user.
    `<key> CLOSE Won't Fix` with the new reason as the comment (SKIP = the key still has a RED test: leave it out,
    report). The CLOSE keys go in the handoff: the herdr agent closes them once the PR work is done, with
    `--note` naming the follow-up PR.
-6. PR work needed only for NEW items asking for something (keep, fixes, questions to answer). None (e.g. an
-   approval, or a review the user already handled) → skip steps 6-7 for that PR; CLOSE keys left → hand the user
-   `! python3 scripts/jira_sync.py --apply <keys>` (auto mode blocks Jira writes here).
+6. PR work needed only for NEW items asking for something (keep, fixes, questions to answer) or a merge
+   conflict. None (e.g. an approval, or a review the user already handled) → skip steps 6-7 for that PR; CLOSE
+   keys left → hand the user `! python3 scripts/jira_sync.py --apply <keys>` (auto mode blocks Jira writes here).
    Handoff `$T/pr-<n>.handoff.md`, absolute paths (the other session has no `$T`):
    ```
    Apply the dev review of https://github.com/scylladb/scylla-dtest/pull/<n>: follow
@@ -57,6 +59,7 @@ give no verdict. Two devs disagree on a test → ask the user.
    open a follow-up PR, close this PR, reply and comment on GitHub, close the Jira issues below as Won't Fix,
    and once this PR is closed delete its branch (origin and local) and this worktree.
    Worktree: <path>, branch <branch>
+   Merge conflict: yes | no
    Review material: <abs $T>/pr-<n>.md
    Tests, in commit order:
    <sha10> <TEST>: remove | remove + fixes (<what>, <url>) | keep, drop the commit (<url>)
@@ -79,8 +82,8 @@ give no verdict. Two devs disagree on a test → ask the user.
    - `herdr agent prompt <agent> "Read <abs handoff> and follow it."`; a few seconds later `herdr agent get` says
      `working`. Reused agent: text on its `❯` input line is Claude Code's suggested next prompt, not the user
      typing: prompt anyway.
-8. Reply per PR: test → verdict (dev, link) → analysis change; Jira keys the agent closes (or the command for the
-   user); herdr workspace + agent;
+8. Reply per PR: merge conflict (agent rebases); test → verdict (dev, link) → analysis change; Jira keys the
+   agent closes (or the command for the user); herdr workspace + agent;
    scylla follow-ups the dev proposed (for the user to file); questions. The agent reports PR URLs in its pane.
    A closed PR's branch and worktree go (the agent does it when it closes one; `R` treats branches as pending
    removals). Other `CLEANUP` lines of `R prs` (closed or merged elsewhere): do them here, step 9.
