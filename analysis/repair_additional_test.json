@@ -472,13 +472,13 @@
           "note": "Teardown already fails on r'Assertion.*failed|Aborting on shard' for every test."
         },
         {
-          "path": "test/cluster/test_repair.py::test_shutdown_during_repair_master_write",
+          "path": "test/cluster/test_repair.py::test_shutdown_during_repair_write",
           "coverage": "partial",
-          "note": "Graceful stop of repair master mid-repair (deterministic via repair_finish_wait injection), tablets, asserts repair finishes + data; debug/dev only."
+          "note": "[master] stops the repair master mid-repair (repair_finish_wait injection), but tablets only, skipped in release, and checks that the repair sstable is sealed before shutdown (SCYLLADB-4888), not the scylla #699 crash."
         }
       ],
       "decision": "RED",
-      "reason": "Redundant: same scenario as test_repair_kill_1 (repair_additional_test.py:1523 vs :1589), and its only assertion (grep 'Assertion .* failed.', :1635) is already done by the teardown critical-error check (dtest_setup.py check_errors_all_nodes, pattern 'Assertion.*failed'). Scylla test_shutdown_during_repair_master_write covers master shutdown deterministically.",
+      "reason": "Redundant: same scenario as test_repair_kill_1 (repair_additional_test.py:1523 vs repair_additional_test.py:1594), and its only assertion (grep 'Assertion .* failed.', repair_additional_test.py:1640) is already done by the teardown critical-error check (dtest_setup.py check_errors_all_nodes, pattern 'Assertion.*failed'). No scylla test covers the scylla #699 shutdown-during-repair crash: test/cluster/test_repair.py::test_shutdown_during_repair_write[master] is tablets-only, skips release and checks repair sstable sealing on shutdown (SCYLLADB-4888).",
       "issues": [],
       "jira": "DTEST-886"
     },
@@ -1865,18 +1865,18 @@
       "relevance": "Live: repair marks ranges with down peers partial and fails at the end (repair/repair.cc:915-929, :832-840). Vnodes only; 16 runs, 100%, ~17s.",
       "duplicates": [
         {
-          "path": "scylla-dtest repair_additional_test.py::TestRepairAdditional::test_repair_with_down_nodes_1a",
+          "path": "scylla-dtest repair_additional_test.py::TestRepairAdditional::test_repair_with_down_nodes_2b",
           "coverage": "full",
-          "note": "Same 3 nodes RF=2 node3-down setup; asserts the same NodetoolError on vnodes (repair_additional_test.py:1780-1782) and then checks partial repair."
+          "note": "Vnodes only, like this test: a node down, repair of a live node raises NodetoolError (repair_additional_test.py:1945-1948) with ranges whose peers are all live and ranges with a down peer; then checks the live replicas were reconciled. Ranges with no live peer: test_repair_with_down_nodes_1a. Scylla counts partial and no-live-peer ranges alike in nr_failed_ranges (repair/repair.cc:946-961)."
         },
         {
-          "path": "scylla-dtest repair_additional_test.py::TestRepairAdditional::test_repair_with_down_nodes_2",
+          "path": "scylla-dtest repair_additional_test.py::TestRepairAdditional::test_repair_with_down_nodes_1a",
           "coverage": "partial",
-          "note": "Repair fails when one of two peers is down."
+          "note": "Not the 'same setup': since 2ae0479db, 1a uses racks r1:2, r2:1 with RF=2. NTS puts the replicas in distinct racks, so node3 is the peer of every node2 range: only the 'no live peer' case (same NodetoolError, repair_additional_test.py:1780-1782). This test (single rack) mixes ranges with a live peer and ranges without one; the mix stays in test_repair_with_down_nodes_2b."
         }
       ],
       "decision": "RED",
-      "reason": "Fully subsumed by test_repair_with_down_nodes_1a (same NodetoolError assertion with node3 down, :1782-1784) and by _2b (same assertion, 4 nodes, real partial-repair check); zero unique coverage, ~17s.",
+      "reason": "Fully covered by test_repair_with_down_nodes_2b (vnodes only, a node down, repair raises NodetoolError, then a real partial-repair check) together with test_repair_with_down_nodes_1a for ranges with no live peer (same NodetoolError, repair_additional_test.py:1780-1782); scylla fails the repair for both kinds of range the same way (nr_failed_ranges, repair/repair.cc:946-961). Zero unique coverage, ~17s.",
       "issues": [],
       "jira": "DTEST-889"
     },
@@ -1923,7 +1923,7 @@
           "kind": "bug",
           "tag": "wrong-scenario",
           "ref": "2ae0479db1",
-          "text": "Racks r1:2/r2:1 with RF=2 put node3 in every range; its final full repair yields 2000 rows regardless of partial repair."
+          "text": "Racks r1:2/r2:1 with RF=2 put node3 in every range; its final full repair yields 2000 rows regardless of partial repair. The 'partial repair' the docstring describes is never checked, and the comment that node1 is the live peer of the other half of node2's vnodes (repair_additional_test.py:1775) is false."
         },
         {
           "kind": "note",
