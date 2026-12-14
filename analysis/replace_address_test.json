@@ -277,6 +277,11 @@
       "relevance": "Live: gms/gossiper.cc:880 'Finished to force remove node {}'; replace with new IP by host id.",
       "duplicates": [
         {
+          "path": "replace_address_test.py::TestReplaceAddress::test_replace_shutdown_node",
+          "coverage": "full",
+          "note": "closest: graceful stop like this test (node5.stop(), gently=True default), then the same diff-IP replace by host id with token migration + data checks (_replace_node_test), RF=3 data; same jobs (next-dtest-consistent-topology vnodes, next-dtest-tablets), both RBNO settings (init_cluster)"
+        },
+        {
           "path": "test/cluster/test_replace.py::test_replace_different_ip",
           "coverage": "partial",
           "note": "replace with different IP; checks ring/group0 consistency, peers, replaced IP gone from alive/down endpoints; but creates no keyspace (and test/cluster defaults to tablets), so no user data is synced: misses the vnode replace data sync (storage_service.cc:5137) this dtest's RF=3 ks gets in next-dtest-consistent-topology"
@@ -290,10 +295,15 @@
           "path": "replace_address_test.py::TestReplaceAddress::test_replace_stopped_node",
           "coverage": "full",
           "note": "diff-IP replace by host id with token migration + data checks (_replace_node_test), RF=3 data; same jobs (next-dtest-consistent-topology vnodes, next-dtest-tablets), both RBNO settings (init_cluster)"
+        },
+        {
+          "path": "replace_address_test.py::TestReplaceAddress::test_serve_writes_during_bootstrap",
+          "coverage": "partial",
+          "note": "covers the tablets-only check: nodetool ring ks cf equality after a diff-IP replace by host id (graceful stop, RF=3); _replace_node_test reads the ring without a keyspace"
         }
       ],
       "decision": "RED",
-      "reason": "Slow (93s) and redundant: test_replace_stopped_node/test_replace_shutdown_node in this file do the same diff-IP replace with RF=3 data + token check (plus data reads) in the same vnodes and tablets jobs; test/cluster/test_replace.py::test_replace_different_ip* are only partial (no user keyspace, tablets default). Note: rbo_status param is ignored (test calls cluster.populate directly, not init_cluster), so both param ids are identical runs; inserted data is never read back.",
+      "reason": "Slow (93s) and redundant: test_replace_shutdown_node (graceful stop, like this test) and test_replace_stopped_node in this file do the same diff-IP replace with RF=3 data + token check (plus data reads) in the same vnodes and tablets jobs; the tablets ks.cf ring check is done by test_serve_writes_during_bootstrap; test/cluster/test_replace.py::test_replace_different_ip* are only partial (no user keyspace, tablets default). Note: rbo_status param is ignored (test calls cluster.populate directly, not init_cluster), so both param ids are identical runs; inserted data is never read back.",
       "commits": {
         "8a0b5006fc": "3-rack layout {r1:2,r2:2,r3:1}; replacing node in replaced node's rack.",
         "d12cf3fe44": "dropped gossip-topology branch; expected log/messages now raft-only.",
@@ -332,7 +342,7 @@
       "jira": "DTEST-837"
     },
     "TestReplaceAddress::test_replace_node_same_ip": {
-      "description": "5 nodes ({r1:2,r2:2,r3:1}), ks RF=3, 1000 keys at CL=ALL; stop node5, clear its data, restart it with replace_node_host_id=<own host id> (same IP). Only asserts that the replace start succeeds (wait_for_binary_proto); no data/token checks.",
+      "description": "5 nodes ({r1:2,r2:2,r3:1}), ks RF=3, 1000 keys at CL=ALL; stop node5, clear its data, restart it with replace_node_host_id=<own host id> (same IP). Asserts only that the replace start succeeds: node5.start() defaults to wait_other_notice=True (dtest clusters use force_wait_for_cluster_start=True), so it waits for binary proto and for the other nodes to see the same-IP node as a normal token owner; no data/token checks.",
       "origin": {
         "sha": "b2c72281d5",
         "date": "2020-11-19",
@@ -345,6 +355,11 @@
           "path": "replace_address_test.py::TestReplaceAddress::test_replace_node_same_ip_take_write",
           "coverage": "full",
           "note": "same 5-node {r1:2,r2:2,r3:1} cluster and RF=3 ks.cf, stops node5, clears it and replaces it with the same IP + host id (cluster.populate, default RBNO), waits for the data sync to finish, plus writes during the replace; same jobs (next-dtest-consistent-topology vnodes, next-dtest-tablets)"
+        },
+        {
+          "path": "replace_address_test.py::TestReplaceAddress::test_replace_node_using_the_same_ip_then_shut_down",
+          "coverage": "partial",
+          "note": "covers the normal-token-owner wait after a same-IP replace by host id (default wait_other_notice) that test_replace_node_same_ip_take_write skips; 3 nodes, killed node, no user keyspace at replace time"
         },
         {
           "path": "test/cluster/test_replace.py::test_replace_reuse_ip",
@@ -368,7 +383,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Redundant: test_replace_node_same_ip_take_write in this file runs the same setup and same-IP replace in the same vnodes and tablets jobs and asserts more (data sync completes, writes reach the replacing node); test/cluster/test_replace.py::test_replace_reuse_ip(_using_host_id) and test_replace_with_same_ip_twice.py are only partial (tablets or no user keyspace). Note: no assertions beyond startup; rbo_status param ignored (no init_cluster), so both param ids are identical 93s runs.",
+      "reason": "Redundant: test_replace_node_same_ip_take_write in this file runs the same setup and same-IP replace in the same vnodes and tablets jobs and asserts more (data sync completes, writes reach the replacing node); test/cluster/test_replace.py::test_replace_reuse_ip(_using_host_id) and test_replace_with_same_ip_twice.py are only partial (tablets or no user keyspace). test_replace_node_same_ip_take_write passes wait_other_notice=False; the wait for the other nodes to see the same-IP node as normal token owner is covered by test_replace_node_using_the_same_ip_then_shut_down. Note: no assertions beyond startup (binary proto + normal-owner wait); rbo_status param ignored (no init_cluster), so both param ids are identical 93s runs.",
       "commits": {
         "c3d9db24d6": "closed_error ignore regex accepts both exception formats.",
         "056f5dc7a8": "formatting",
@@ -388,7 +403,7 @@
           "kind": "note",
           "tag": "limited-check",
           "ref": "",
-          "text": "No assertions beyond replace startup (wait_for_binary_proto); no data/token checks."
+          "text": "No assertions beyond replace startup (binary proto + other nodes see it as normal token owner, default wait_other_notice); no data/token checks."
         },
         {
           "kind": "note",
