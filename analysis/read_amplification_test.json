@@ -504,7 +504,7 @@
       ]
     },
     "TestMultiShardReader::test_create_reader_on_one_shard_1node_cluster": {
-      "description": "1 node, RF=1, --smp 2; inserts 10 rows with 4x1MB blobs, flushes, restarts nodes to empty cache, runs traced `select count(*) where token(key)=<t>` and parses system_traces.events ('Creating shard reader on shard', 'scheduling bulk DMA read', 'Reading partition range') per source; asserts each node read from only one shard. Guards scylladb#8161 (multishard combining reader read from all shards for single-token ranges, fixed in bc1fcd3db2).",
+      "description": "1 node, RF=1, --smp 2; inserts 10 rows with 4x1MB blobs, flushes, restarts nodes to empty cache, runs traced `select count(*) where token(key)=<t>` and parses system_traces.events ('Creating shard reader on shard', 'scheduling bulk DMA read', 'Reading partition range') per source; asserts each node read from only one shard. Written for scylladb#8161 (multishard combining reader read from all shards for single-token ranges, fixed in bc1fcd3db2), but since scylladb fb0bdcec0c (2023-05) a single-token range read goes straight to its one shard (storage_proxy::query_result_local dht::is_single_shard -> db.query; the mapreduced count(*) also splits ranges per owning shard), so the #8161 multishard combining reader is no longer reached; the test still passes via the 'scheduling bulk DMA read'/'Reading partition range' trace events.",
       "origin": {
         "sha": "618317da",
         "date": "2021-09-26",
@@ -519,7 +519,7 @@
         "48999519": "Class added to next_gating.",
         "19376e49": "prepare() default protocol_version 3 -> 4."
       },
-      "relevance": "Live: trace messages exist (readers/multishard.cc:899, tracing/traced_file.cc:218, sstables/sstable_set.cc:737). scylladb#8161 CLOSED. 32/32 pass in next jobs, avg 21s.",
+      "relevance": "Live: trace messages exist (readers/multishard.cc:899, tracing/traced_file.cc:218, sstables/sstable_set.cc:737). scylladb#8161 CLOSED; its reader code is no longer on this path since fb0bdcec0c. 32/32 pass in next jobs, avg 21s.",
       "duplicates": [
         {
           "path": "test/boost/mutation_reader_test.cc::test_multishard_combining_reader_only_reads_from_needed_shards",
@@ -528,8 +528,14 @@
         }
       ],
       "decision": "YELLOW",
-      "reason": "Boost test test_multishard_combining_reader_only_reads_from_needed_shards covers the reader logic of #8161; this dtest adds only an end-to-end CQL+tracing check, cheap (21s). Note: get_reader_shards does `shards_by_source[src].update(shard)` with a str -> adds characters, so shard '12' becomes {'1','2'}; harmless only because smp is capped at 2 (read_amplification_test.py get_reader_shards). Note: prepare() sets max_cached_partition_size_in_bytes=1, never a scylla config option (only max_cached_partition_size_in_kb, removed in 77f944880c, 2017-02-09) - dead config; prepare() params protocol_version/create_keyspace and run_query_and_get_its_session_id node arg unused; missing f-prefix in a debug log.",
+      "reason": "Boost test test_multishard_combining_reader_only_reads_from_needed_shards covers the reader logic of #8161; this dtest adds only an end-to-end CQL+tracing check, cheap (21s); kept in scylla-dtest#8099 as the e2e sibling of the removed 3-node variant. Bug: since scylladb fb0bdcec0c single-token reads bypass the multishard reader, so it no longer exercises #8161 (only the single-shard path). Note: get_reader_shards does `shards_by_source[src].update(shard)` with a str -> adds characters, so shard '12' becomes {'1','2'}; harmless only because smp is capped at 2 (read_amplification_test.py get_reader_shards). Note: prepare() sets max_cached_partition_size_in_bytes=1, never a scylla config option (only max_cached_partition_size_in_kb, removed in 77f944880c, 2017-02-09) - dead config; prepare() params protocol_version/create_keyspace and run_query_and_get_its_session_id node arg unused; missing f-prefix in a debug log.",
       "issues": [
+        {
+          "kind": "bug",
+          "tag": "wrong-scenario",
+          "ref": "https://github.com/scylladb/scylladb/blob/c5c17d6db4c626ad4ded7824d5b4d8ef8b2fe52b/service/storage_proxy.cc#L6451",
+          "text": "Class docstring says it covers scylladb#8161 (multishard reader reading only needed shards), but since scylladb fb0bdcec0c a single-token read goes directly to one shard without the multishard reader, so it only checks the single-shard bypass. #8161 itself is covered by test/boost/mutation_reader_test.cc::test_multishard_combining_reader_only_reads_from_needed_shards."
+        },
         {
           "kind": "note",
           "tag": "other",
@@ -557,7 +563,7 @@
       ]
     },
     "TestMultiShardReader::test_create_reader_on_one_shard_3nodes_cluster": {
-      "description": "3 nodes (2 racks), RF=2, --smp 2; inserts 10 rows with 4x1MB blobs, flushes, restarts nodes to empty cache, runs traced `select count(*) where token(key)=<t>` and parses system_traces.events ('Creating shard reader on shard', 'scheduling bulk DMA read', 'Reading partition range') per source; asserts each node read from only one shard. Guards scylladb#8161 (multishard combining reader read from all shards for single-token ranges, fixed in bc1fcd3db2).",
+      "description": "3 nodes (2 racks), RF=2, --smp 2; inserts 10 rows with 4x1MB blobs, flushes, restarts nodes to empty cache, runs traced `select count(*) where token(key)=<t>` and parses system_traces.events ('Creating shard reader on shard', 'scheduling bulk DMA read', 'Reading partition range') per source; asserts each node read from only one shard. Written for scylladb#8161 (multishard combining reader read from all shards for single-token ranges, fixed in bc1fcd3db2), but since scylladb fb0bdcec0c (2023-05) a single-token range read goes straight to its one shard (storage_proxy::query_result_local dht::is_single_shard -> db.query; the mapreduced count(*) also splits ranges per owning shard), so the #8161 multishard combining reader is no longer reached; the test still passes via the 'scheduling bulk DMA read'/'Reading partition range' trace events.",
       "origin": {
         "sha": "618317da",
         "date": "2021-09-26",
@@ -572,7 +578,7 @@
         "48999519": "Class added to next_gating.",
         "19376e49": "prepare() default protocol_version 3 -> 4."
       },
-      "relevance": "Live: trace messages exist (readers/multishard.cc:899, tracing/traced_file.cc:218, sstables/sstable_set.cc:737). scylladb#8161 CLOSED. 32/32 pass in next jobs, avg 46s.",
+      "relevance": "Live: trace messages exist (readers/multishard.cc:899, tracing/traced_file.cc:218, sstables/sstable_set.cc:737). scylladb#8161 CLOSED; its reader code is no longer on this path since fb0bdcec0c. 32/32 pass in next jobs, avg 46s.",
       "duplicates": [
         {
           "path": "test/boost/mutation_reader_test.cc::test_multishard_combining_reader_only_reads_from_needed_shards",
@@ -581,12 +587,12 @@
         },
         {
           "path": "read_amplification_test.py::TestMultiShardReader::test_create_reader_on_one_shard_1node_cluster (dtest)",
-          "coverage": "full",
-          "note": "same scenario on 1 node"
+          "coverage": "partial",
+          "note": "Same flow on 1 node, RF=1: misses the multi-node shape (read served by a non-coordinator replica over RPC, remote trace source). Accepted as low risk in scylla-dtest#8099 (CL=ONE, same query_result_local path local or RPC)."
         }
       ],
       "decision": "RED",
-      "reason": "Slow + redundant: #8161 reader logic fully covered by test/boost/mutation_reader_test.cc::test_multishard_combining_reader_only_reads_from_needed_shards, and the 1-node variant covers the same e2e path; extra nodes do not exercise anything new in the multishard reader. Note: get_reader_shards does `shards_by_source[src].update(shard)` with a str -> adds characters, so shard '12' becomes {'1','2'}; harmless only because smp is capped at 2 (read_amplification_test.py get_reader_shards). Note: prepare() sets max_cached_partition_size_in_bytes=1, never a scylla config option (only max_cached_partition_size_in_kb, removed in 77f944880c, 2017-02-09) - dead config; prepare() params protocol_version/create_keyspace and run_query_and_get_its_session_id node arg unused; missing f-prefix in a debug log.",
+      "reason": "Slow + redundant: #8161 reader logic fully covered by test/boost/mutation_reader_test.cc::test_multishard_combining_reader_only_reads_from_needed_shards, the only test still reaching it: since scylladb fb0bdcec0c (2023-05) a single-token range read goes straight to its one shard (storage_proxy::query_result_local dht::is_single_shard -> db.query; the mapreduced count(*) also splits ranges per owning shard), so the #8161 multishard combining reader is no longer reached; the test still passes via the 'scheduling bulk DMA read'/'Reading partition range' trace events. The 1-node variant covers the same flow (partial: no multi-node shape). Note: get_reader_shards does `shards_by_source[src].update(shard)` with a str -> adds characters, so shard '12' becomes {'1','2'}; harmless only because smp is capped at 2 (read_amplification_test.py get_reader_shards). Note: prepare() sets max_cached_partition_size_in_bytes=1, never a scylla config option (only max_cached_partition_size_in_kb, removed in 77f944880c, 2017-02-09) - dead config; prepare() params protocol_version/create_keyspace and run_query_and_get_its_session_id node arg unused; missing f-prefix in a debug log.",
       "issues": [
         {
           "kind": "note",
