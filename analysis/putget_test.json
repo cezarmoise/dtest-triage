@@ -219,16 +219,16 @@
         {
           "path": "consistency_test.py::TestAvailability::test_simple_strategy",
           "coverage": "full",
-          "note": "What this test actually checks: 3 nodes RF=3, QUORUM write + QUORUM read of 100 rows through one node (consistency_test.py:298), then with nodes down. Same gating jobs (tablets and vnodes), release; plain read path."
+          "note": "What this test actually checks: 3 nodes RF=3, QUORUM write + QUORUM read of 100 rows, over an exclusive connection to node1 (all up), then node2 (one down), then node3 (two down, Unavailable expected) (consistency_test.py:219-236, 265-298). Same gating jobs (tablets and vnodes), release; plain read path."
         },
         {
           "path": "update_cluster_layout_tests.py::TestUpdateClusterLayout::test_add_new_node_while_adding_data",
           "coverage": "full",
-          "note": "The claimed non-local read: [1-*] params write and read 4000 keys at ONE through node1 with RF=1 on 3-4 nodes (update_cluster_layout_tests.py:801-845), so most reads go to a non-replica coordinator. Same gating jobs (tablets and vnodes), release."
+          "note": "The claimed non-local read: all params [*], RF=1 at ONE and RF=2 at TWO ([2-*] matches the test's original RF=2 non-local read before 4cd9bd2b84) on 3 then 4 nodes; 4000 keys read with query_c1c2 (unrouted SimpleStatement), so the driver's TokenAware policy falls back to round-robin over all nodes and many reads hit non-replica coordinators (update_cluster_layout_tests.py:792-845). Same gating jobs (tablets and vnodes), release."
         }
       ],
       "decision": "RED",
-      "reason": "Bug: since 4cd9bd2b84 (PR #5674) RF=3 on 3 nodes, so no read is non-local; docstring and comment 'since RF=2' at putget_test.py:62,70 are false. The claimed non-local read is covered by update_cluster_layout_tests.py::TestUpdateClusterLayout::test_add_new_node_while_adding_data[1-*] (RF=1 on 3-4 nodes, 4000 keys read through node1), and the remaining check (QUORUM insert/read with RF=3) by consistency_test.py::TestAvailability::test_simple_strategy, both in the same gating jobs. Note: class fixture sets start_rpc=true, dead config (scylla db/config.cc:1288 start_rpc value_status::Unused; Thrift removed, dtest b9ffbff236 left fixture). Note: unused imports binascii/sys/time/retry_till_success (putget_test.py:1-20, leftovers of Thrift/wide_slice removal 956ef94e14, b9ffbff236).",
+      "reason": "Bug: since 4cd9bd2b84 (PR #5674) RF=3 on 3 nodes, so no read is non-local; docstring and comment 'since RF=2' at putget_test.py:62,70 are false. The claimed non-local read is covered by update_cluster_layout_tests.py::TestUpdateClusterLayout::test_add_new_node_while_adding_data[*] (RF=1 at ONE / RF=2 at TWO on 3-4 nodes, 4000 unrouted reads round-robin over all nodes), and the remaining check (QUORUM insert/read with RF=3) by consistency_test.py::TestAvailability::test_simple_strategy, both in the same gating jobs. Note: class fixture sets start_rpc=true, dead config (scylla db/config.cc:1288 start_rpc value_status::Unused; Thrift removed, dtest b9ffbff236 left fixture). Note: unused imports binascii/sys/time/retry_till_success (putget_test.py:1-20, leftovers of Thrift/wide_slice removal 956ef94e14, b9ffbff236).",
       "issues": [
         {
           "kind": "bug",
