@@ -183,7 +183,7 @@ def parse_dup(p):
         repo, rest = "manager", m[1]
     elif p.startswith("test/"):
         repo, rest = "scylla", p
-    elif m := re.match(r"(?:scylla-)?dtest\s+(.*)", p):
+    elif m := re.match(r"(?:scylla-)?dtest(?::|\s)\s*(.*)", p):
         repo, rest = "dtest", m[1]
     elif re.match(r"[\w/]+\.py\b", p):
         repo, rest = "dtest", p
