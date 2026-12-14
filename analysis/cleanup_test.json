@@ -5,7 +5,7 @@
   "dtest_rev": "86378111671213c8290a9fcfa30e1ce1a62ed392",
   "tests": {
     "TestCleanup::test_cleanup": {
-      "description": "Single-node cluster, inserts 100k keys (10k in debug) at CL=ALL, restarts the node, runs nodetool cleanup, and asserts count(*) == num_keys. Smoke test that cleanup does not drop owned data; since the single node owns the whole ring there is nothing to clean up.",
+      "description": "Single-node cluster (RF=1), inserts 100k keys (10k in debug) at CL=ALL, restarts the node, runs a global `nodetool cleanup` (no keyspace: /storage_service/cleanup_all), and asserts count(*) == num_keys. Checks cleanup keeps every owned row; with vnodes the sstables are still rewritten (owned ranges are one range per token), with tablets the keyspace is skipped.",
       "origin": {
         "sha": "3b9cb09111",
         "date": "2018-10-19",
@@ -24,7 +24,7 @@
         "36747e4c1d": "shutdown insert session before restart, reconnect after",
         "3b9cb09111": "origin"
       },
-      "relevance": "nodetool cleanup / storage_service/keyspace_cleanup still live for vnode keyspaces (api/tasks.cc:66). For tablet keyspaces the API returns immediately ('Keyspace ks does not support cleanup', api/tasks.cc:69-73), so in next-dtest-tablets the cleanup step is a no-op. Single node owns all ranges, so even with vnodes cleanup has nothing to remove.",
+      "relevance": "Global nodetool cleanup (/storage_service/cleanup_all -> run_global_cleanup_compaction) is live for vnode keyspaces; it flushes and skips tablet keyspaces (scylladb compaction/task_manager_module.cc:603-606), so in next-dtest-tablets ks.cf0 is just skipped. With vnodes on one node the sstables fail needs_cleanup (one unmerged range per token) and get rewritten keeping every row, which the RF=1 count verifies.",
       "duplicates": [
         {
           "path": "test/rest_api/test_storage_service.py::test_storage_service_keyspace_cleanup",
@@ -38,12 +38,17 @@
         },
         {
           "path": "cleanup_test.py::TestCleanup::test_cluster_cleanup",
-          "coverage": "full",
-          "note": "same cleanup+count(*) check but after a real topology change; same jobs (next-dtest-consistent-topology vnodes, next-dtest-tablets) and same prepare() keyspace, so the same vnode cleanup / tablets no-op"
+          "coverage": "partial",
+          "note": "Same table/rows/cleanup/count, but RF=3 and count at CL=ONE: another replica can hide rows a node dropped; test_cleanup counts at RF=1, the only gating dtest that can catch rows lost by global cleanup."
+        },
+        {
+          "path": "test/boost/sstable_compaction_test.cc::sstable_cleanup_correctness_test",
+          "coverage": "partial",
+          "note": "Single node, vnodes, cleanup with all local ranges keeps >= 10000 partitions, but by stats estimated key count, calling compact_sstables directly (no nodetool, REST, task manager, compaction_manager::perform_cleanup)."
         }
       ],
-      "decision": "RED",
-      "reason": "Single node, no topology change: cleanup has nothing to remove (and is a no-op with tablets, api/tasks.cc:69-73); scenario subsumed by test_cluster_cleanup in this file, which runs in the same two jobs with the same keyspace setup and cleans up after a real node addition (test/rest_api test_storage_service_keyspace_cleanup is only partial: tablets, cleanup returns early). Note: stop/start step is a 2018 leftover (3b9cb09111) with no assertion tied to it; count(*) runs at dtest default CL=ONE.",
+      "decision": "YELLOW",
+      "reason": "Kept out of removal branch remove-cleanup-covered: removing it would leave a gap: it is the only gating dtest that runs a global `nodetool cleanup` (cleanup_all -> run_global_cleanup_compaction) and then counts rows at RF=1, where no other replica can hide rows cleanup dropped; test_cluster_cleanup runs the same path but counts at RF=3, CL=ONE (partial), and the boost sstable_cleanup_correctness_test covers only the compaction layer. With tablets the keyspace is skipped by global cleanup (compaction/task_manager_module.cc:603-606). Note: stop/start step is a 2018 leftover (3b9cb09111) with no assertion tied to it.",
       "issues": [
         {
           "kind": "note",
@@ -52,7 +57,11 @@
           "text": "Stop/start step is a 2018 leftover with no assertion tied to it."
         }
       ],
-      "jira": "DTEST-865"
+      "jira": "DTEST-865",
+      "kept": {
+        "pr": null,
+        "gap": true
+      }
     },
     "TestCleanup::test_cluster_cleanup": {
       "description": "3-node cluster (3 racks, RF=3), 100k keys at CL=ALL, bootstrap a 4th node in rack r1, run cleanup on all nodes, assert count(*) == num_keys. Guards that cleanup after bootstrap only removes non-owned data.",
