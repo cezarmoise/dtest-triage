@@ -151,13 +151,13 @@
         }
       ],
       "decision": "RED",
-      "reason": "Slow (~50s) and redundant: the down node/repair adds nothing to the memtable-flush-compaction feature, which the one-node sibling, now test/cqlpy/test_compaction.py::test_flush_drops_deleted_rows (dtest 0b91cf02d), and boost memtable_flush_compresses_mutations assert. Note: node2 data is never validated (count(*) after repair runs at default CL from node1, compaction_additional_test.py:304).",
+      "reason": "Slow (~50s) and redundant: the down node/repair adds nothing to the memtable-flush-compaction feature, which the one-node sibling, now test/cqlpy/test_compaction.py::test_flush_drops_deleted_rows (dtest 0b91cf02d), and boost memtable_flush_compresses_mutations assert. Note: node2 data isn't reliably validated (count(*) after repair runs at CL=ONE via a round-robin session from node1, so node2 may or may not answer, compaction_additional_test.py:304).",
       "issues": [
         {
           "kind": "note",
           "tag": "limited-check",
           "ref": "compaction_additional_test.py:304",
-          "text": "node2 data never validated; count(*) after repair runs at default CL from node1."
+          "text": "node2 data not reliably validated; count(*) after repair runs at CL=ONE via a non-exclusive (round-robin) session from node1, so node2 may or may not coordinate/answer."
         }
       ],
       "jira": "DTEST-867"
@@ -1348,7 +1348,7 @@
         {
           "path": "test/boost/mutation_writer_test.cc::test_timestamp_based_splitting_mutation_writer",
           "coverage": "partial",
-          "note": "Splitting writer unit test."
+          "note": "Checks the content of the timestamp-based split with many random partitions; the cited boost flush test only checks the sstable count, one partition, one shard."
         }
       ],
       "decision": "RED",
@@ -1393,16 +1393,21 @@
           "path": "compaction_additional_test.py::TestTimeWindowDataSegregation::test_data_is_segregated_during_off_strategy",
           "coverage": "partial",
           "note": "Same repair -> off-strategy segregation path (RBNO bootstrap) with stricter sstable-count assert."
+        },
+        {
+          "path": "update_cluster_layout_tests.py::TestUpdateClusterLayout::test_verify_latest_copy_rebuild_node",
+          "coverage": "partial",
+          "note": "Same-DC repair-based rebuild from 2 peers (3 nodes, RF=3), checks data; no TWCS/off-strategy segregation. Complements test_streaming_on_rebuild_multidc, which rebuilds a new DC from 1 replica."
         }
       ],
       "decision": "RED",
-      "reason": "Slow (~98s) and redundant: sibling test_streaming_on_rebuild_multidc runs the same RBNO rebuild + off-strategy + per-window check in ~43s, and test_data_is_segregated_during_off_strategy covers the repair->off-strategy segregation more strictly. Note: 'Streaming for rebuild successful' alternative is dead - scylla logs lowercase 'streaming for rebuild successful' (service/storage_service.cc:5436) since non-raft rebuild was removed (e8c72b7ba0) (compaction_additional_test.py:1201); no data validation after rebuild.",
+      "reason": "Slow (~98s) and redundant: sibling test_streaming_on_rebuild_multidc runs the same RBNO rebuild + off-strategy + per-window check in ~43s, and test_data_is_segregated_during_off_strategy covers the repair->off-strategy segregation more strictly. Note: 'Streaming for rebuild successful' alternative is dead - scylla logs lowercase 'streaming for rebuild successful' (service/storage_service.cc:5257, non-repair-based branch of the raft rebuild) and watch_log_for is case-sensitive (compaction_additional_test.py:1201); no data validation after rebuild.",
       "issues": [
         {
           "kind": "note",
           "tag": "dead-code",
           "ref": "compaction_additional_test.py:1201",
-          "text": "'Streaming for rebuild successful' regex alternative dead (scylla logs lowercase); the rebuild_with_repair alternative matches."
+          "text": "'Streaming for rebuild successful' regex alternative never matches (scylla logs lowercase, storage_service.cc:5257; watch_log_for is case-sensitive); the rebuild_with_repair alternative matches."
         },
         {
           "kind": "note",
