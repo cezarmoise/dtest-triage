@@ -1,8 +1,8 @@
 {
   "file": "manager_restore_tests.py",
-  "analyzed_at": "2026-12-08",
+  "analyzed_at": "2026-12-14",
   "scylla_rev": "c5c17d6db4",
-  "dtest_rev": "7fb4f0ae3e7f104ca911fd39937ac582a7f75cad",
+  "dtest_rev": "86378111671213c8290a9fcfa30e1ce1a62ed392",
   "tests": {
     "TestRestoreWithEaR::test_basic_restore_with_kms_rotate_key": {
       "description": "2-node cluster with a KMS-encrypted table ks.cf1 (local-kms docker, KmsKeyProviderFactory); inserts 20 rows, runs a Scylla Manager backup to s3/gcs (versitygw/fake-gcs), then rotates the KMS master key (create new key, repoint alias), rolling-restarts, runs `nodetool upgradesstables -a` (re-encrypt live sstables with the new key), and restores the old backup (sstables encrypted under the old key) via `sctool restore --restore-tables`. Asserts restore task reaches DONE and rows k1..k20 are readable. Guards that Manager restore (rclone/native load&stream) can load sstables encrypted with a rotated-out KMS key. Parametrized s3/gcs x rclone/native.",
@@ -506,6 +506,7 @@
         "summary": "Shlomi Balalis: Manager 3.2 post-restore automatic repair should only target restored tables; two tests via a shared template (PR 'Manager 3.2 tests', merged 2023-09-28)."
       },
       "commits": {
+        "2adb4e0c0a05e440efc4c9c10e2632f5a8fc01df": "Helper: get_list_of_sstables lists only live sstables (with a TOC.txt) by default; here it only narrows an already always-empty result.",
         "9ffd273f04490f817ee5b523207d7c2b46be4603": "formatting (ruff format)",
         "0b958c0f08216c035efb1a169ff54732c8f48a45": "Template: restore_schema (with its rolling restart) moved before insert/flush/_corrupt_data; since then no restart follows the rmtree, so nothing recreates the cf_2 dir.",
         "91436e8eb00e0d297459c58d77f2a4d998d2d4d2": "RF-rack validity: template topology generate_cluster_topology_based_rf(nodes=2, rf=2).",
@@ -516,7 +517,7 @@
         "a63b9f100a22eb6b55d01457ef73cd79426e0540": "origin: test + _template_post_restore_repair_only_restored_table_is_repaired added.",
         "b2f26f25dfebe0dd7d05f613c411a112f2e75fba": "formatting (flake8-commas)"
       },
-      "relevance": "Live: post-restore repair stage still unconditional in scylla-manager@9ef99661c (master) (stage.go:24-34, tables_worker.go:159-160) and scoped to w.run.Units tables (tables_worker.go:327-333). The check is dead: get_list_of_sstables only lists *-Data.db inside a matching <table>-<hex> dir (files.py:149-152); scylla creates table dirs only at table init (sstables/storage.cc:1390) and sstable writes use a non-recursive temp-dir touch (storage.cc:268-275), so with no restart after the rmtree the dir stays gone. Inference: node2 still serves cf_2 from open sstables and both replicas got CL ALL writes (dtest_scylla_manager.py:1996), so a wrongful repair would have nothing to stream anyway.",
+      "relevance": "Live: post-restore repair stage still unconditional in scylla-manager@9ef99661c (master) (stage.go:24-34, tables_worker.go:159-160) and scoped to w.run.Units tables (tables_worker.go:327-333). The check is dead: get_list_of_sstables only lists *-Data.db inside a matching <table>-<hex> dir, and since 2adb4e0c0a only those of live sstables (with a TOC.txt) (tools/files.py:149-160); scylla creates table dirs only at table init (sstables/storage.cc:1390) and sstable writes use a non-recursive temp-dir touch (storage.cc:268-275), so with no restart after the rmtree the dir stays gone. Inference: node2 still serves cf_2 from open sstables and both replicas got CL ALL writes (dtest_scylla_manager.py:1996), so a wrongful repair would have nothing to stream anyway.",
       "duplicates": [
         {
           "path": "manager_restore_tests.py::TestScyllaMgmtRestore::test_restore_different_size_cluster",
@@ -561,6 +562,7 @@
         "summary": "Shlomi Balalis: Manager 3.2 post-restore automatic repair should only target restored tables; two tests via a shared template (PR 'Manager 3.2 tests', merged 2023-09-28)."
       },
       "commits": {
+        "2adb4e0c0a05e440efc4c9c10e2632f5a8fc01df": "Helper: get_list_of_sstables lists only live sstables (with a TOC.txt) by default; here it only narrows an already always-empty result.",
         "9ffd273f04490f817ee5b523207d7c2b46be4603": "formatting (ruff format)",
         "0b958c0f08216c035efb1a169ff54732c8f48a45": "Template: restore_schema (with its rolling restart) moved before insert/flush/_corrupt_data; since then no restart follows the rmtree, so nothing recreates the cf_2 dir.",
         "91436e8eb00e0d297459c58d77f2a4d998d2d4d2": "RF-rack validity: template topology generate_cluster_topology_based_rf(nodes=2, rf=2).",
@@ -570,7 +572,7 @@
         "72809f23801a6ef309e1a3e9f2d38fe93fef484a": "formatting (pep8-naming)",
         "a63b9f100a22eb6b55d01457ef73cd79426e0540": "origin: test + _template_post_restore_repair_only_restored_table_is_repaired added."
       },
-      "relevance": "Live: post-restore repair stage still unconditional in scylla-manager@9ef99661c (master) (stage.go:24-34, tables_worker.go:159-160) and scoped to w.run.Units tables (tables_worker.go:327-333). The check is dead: get_list_of_sstables only lists *-Data.db inside a matching <table>-<hex> dir (files.py:149-152); scylla creates table dirs only at table init (sstables/storage.cc:1390) and sstable writes use a non-recursive temp-dir touch (storage.cc:268-275), so with no restart after the rmtree the dir stays gone. Inference: node2 still serves cf_2 from open sstables and both replicas got CL ALL writes (dtest_scylla_manager.py:1996), so a wrongful repair would have nothing to stream anyway.",
+      "relevance": "Live: post-restore repair stage still unconditional in scylla-manager@9ef99661c (master) (stage.go:24-34, tables_worker.go:159-160) and scoped to w.run.Units tables (tables_worker.go:327-333). The check is dead: get_list_of_sstables only lists *-Data.db inside a matching <table>-<hex> dir, and since 2adb4e0c0a only those of live sstables (with a TOC.txt) (tools/files.py:149-160); scylla creates table dirs only at table init (sstables/storage.cc:1390) and sstable writes use a non-recursive temp-dir touch (storage.cc:268-275), so with no restart after the rmtree the dir stays gone. Inference: node2 still serves cf_2 from open sstables and both replicas got CL ALL writes (dtest_scylla_manager.py:1996), so a wrongful repair would have nothing to stream anyway.",
       "duplicates": [
         {
           "path": "manager_restore_tests.py::TestScyllaMgmtRestore::test_restore_different_size_cluster",
