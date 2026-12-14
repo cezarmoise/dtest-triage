@@ -1,8 +1,8 @@
 {
   "file": "ldap_test.py",
-  "analyzed_at": "2026-12-08",
+  "analyzed_at": "2026-12-14",
   "scylla_rev": "c5c17d6db4",
-  "dtest_rev": "7fb4f0ae3e7f104ca911fd39937ac582a7f75cad",
+  "dtest_rev": "86378111671213c8290a9fcfa30e1ce1a62ed392",
   "tests": {
     "TestLdap::test_simple_ldap_connection": {
       "description": "Baseline: LDAP user scylla-qa is uniqueMember of LDAP group cn=cassandra; LDAPRoleManager maps it to the superuser role 'cassandra', so the user must be able to CREATE KS/TABLE, INSERT/UPDATE/DELETE and SELECT. Guards LDAP group -> scylla role mapping and its effect on authorization end-to-end.",
@@ -347,7 +347,7 @@
       "issues": []
     },
     "TestLdap::test_add_ldap_after_regular_work": {
-      "description": "Cluster starts with PasswordAuthenticator and the default role manager; a role with select/modify is granted to scylla-qa and 100 rows inserted. Then LDAPRoleManager config is applied and node restarted; user, now in LDAP group 'cassandra', must have full permissions.",
+      "description": "Cluster starts with PasswordAuthenticator and the default role manager; a role with select/modify is granted to scylla-qa and 100 rows inserted. Then LDAPRoleManager config is applied and node restarted; user, now in LDAP group 'cassandra', must have full permissions, and a wrong password must be rejected (Bad credentials).",
       "origin": {
         "sha": "f3abf2ef",
         "date": "2020-07-13",
@@ -355,6 +355,7 @@
         "summary": "Fabio Gelcer: 'adding LDAP authorization tests' (PasswordAuthenticator + LDAPRoleManager). Written in scylla-enterprise-dtest; #2529 (pytest migration, merged 2022-01) is only the carrier PR of the history."
       },
       "commits": {
+        "8637811167": "adds wrong-password rejection check after the switch; saslauthd branch is a no-op for TestLdap (use_saslauth=False)",
         "eccda80e": "formatting (ruff 0.9.4)",
         "9ffd273f": "formatting (ruff format)",
         "b2ad65fd": "class added to next_gating; this test @unmark.next_gating (deemed unstable in 2023)",
@@ -365,9 +366,15 @@
         "39027e9a": "file: check_user_permissions retries Unauthorized checks via assert_eventually_raises (auth-cache eventual consistency); replaced racy wait_until_auth_cache_reloaded"
       },
       "relevance": "LDAPRoleManager (auth/ldap_role_manager.cc), ldap_url_template/ldap_attr_role/ldap_bind_* options and CassandraAuthorizer all live in scylla.",
-      "duplicates": [],
+      "duplicates": [
+        {
+          "path": "ldap_test.py::TestLdapSaslAuth::test_add_ldap_after_regular_work",
+          "coverage": "partial",
+          "note": "same role-manager switch on a live cluster, but also switches to SaslauthdAuthenticator (since 8637811167)"
+        }
+      ],
       "decision": "YELLOW",
-      "reason": "Unique scenario (switch to LDAPRoleManager on a live cluster) but weak assertions: the 100 inserted rows are never read back and the fate of the pre-existing CQL grant 'select_modify' is not checked (superuser group masks it). Note: @unmark.next_gating since b2ad65fd (2023 instability) but 38/38 pass now -> candidate to re-gate.",
+      "reason": "Unique scenario (switch to LDAPRoleManager on a live cluster under PasswordAuthenticator) but weak assertions: the 100 inserted rows are never read back and the fate of the pre-existing CQL grant 'select_modify' is not checked (superuser group masks it). Bug: weak-check. Note: @unmark.next_gating since b2ad65fd (2023 instability) but 99/99 pass now -> candidate to re-gate.",
       "issues": [
         {
           "kind": "bug",
@@ -379,7 +386,7 @@
           "kind": "note",
           "tag": "stale-mark",
           "ref": "b2ad65fd",
-          "text": "@unmark.next_gating for 2023 instability; 38/38 pass now."
+          "text": "@unmark.next_gating for 2023 instability; 99/99 pass in dtest-release/-with-raft now."
         }
       ]
     },
@@ -637,7 +644,7 @@
       ]
     },
     "TestLdapSaslAuth::test_add_ldap_after_regular_work": {
-      "description": "Inherited from TestLdap (TestLdapSaslAuth subclass, use_saslauth=True): same scenario but SaslauthdAuthenticator (user has no scylla password, person object in LDAP). Authorization path (CassandraAuthorizer + LDAPRoleManager) is identical; the extra 'login via saslauthd' is already asserted by TestLdapSaslAuth::test_authentication / test_switch_with_password_auth. Scenario: Cluster starts with PasswordAuthenticator and the default role manager; a role with select/modify is granted to scylla-qa and 100 rows inserted. Then LDAPRoleManager config is applied and node restarted; user, now in LDAP group 'cassandra', must have full permissions.",
+      "description": "Inherited from TestLdap, saslauth variant (use_saslauth=True). Cluster starts with PasswordAuthenticator and the default role manager; scylla-qa is created with a Scylla password, granted a select/modify role, 100 rows inserted. Since 8637811167 the test then starts saslauthd (creating ou=Person) and switches to SaslauthdAuthenticator + LDAPRoleManager before the restart; the LDAP person gets a password different from the Scylla one. Asserts: login with the LDAP password works and the user (LDAP group 'cassandra') has full permissions; a wrong password is rejected; the old Scylla password is rejected with saslauthd's 'Incorrect credentials' (auth/saslauthd_authenticator.cc:154).",
       "origin": {
         "sha": "439f1528",
         "date": "2020-12-08",
@@ -645,6 +652,7 @@
         "summary": "Amos Kong: 'extend ldap role test to use SaslauthdAuthenticator' - duplicated all TestLdap tests via subclass TestLdapSaslAuth(use_saslauth=True). Carrier PR #2529."
       },
       "commits": {
+        "8637811167": "now starts saslauthd and switches to SaslauthdAuthenticator with LDAPRoleManager; LDAP password differs from the Scylla one; checks wrong password and old Scylla password ('Incorrect credentials') are rejected",
         "eccda80e": "formatting (ruff 0.9.4)",
         "9ffd273f": "formatting (ruff format)",
         "b2ad65fd": "class added to next_gating; this test @unmark.next_gating (deemed unstable in 2023)",
@@ -659,25 +667,23 @@
       "duplicates": [
         {
           "path": "ldap_test.py::TestLdap::test_add_ldap_after_regular_work",
-          "coverage": "full",
-          "note": "same test, PasswordAuthenticator"
+          "coverage": "partial",
+          "note": "same LDAPRoleManager switch and permission check, but stays on PasswordAuthenticator"
+        },
+        {
+          "path": "ldap_test.py::TestLdapSaslAuth::test_switch_with_password_auth",
+          "coverage": "partial",
+          "note": "switches back to SaslauthdAuthenticator and logs in with LDAP password, but starts from saslauthd+LDAPRoleManager; no role-manager switch, permission or old-password check"
+        },
+        {
+          "path": "test/ldap/saslauthd_authenticator_test.cc::authenticate",
+          "coverage": "partial",
+          "note": "authenticator API correct/incorrect password; no live switch from PasswordAuthenticator"
         }
       ],
-      "decision": "RED",
-      "reason": "Exact duplicate of TestLdap copy: prepare(configure_ldap=False) selects PasswordAuthenticator (ldap_test.py:134-139) and the test never switches to SaslauthdAuthenticator (line 366 only sets role-manager options), so use_saslauth=True changes nothing scylla-side; add_role_to_ldap's person objects are added without ou=Person parent and add_ldap_object silently ignores the failure (tools/ldap_docker.py:211). Also @unmark.next_gating inherited.",
+      "decision": "YELLOW",
+      "reason": "No longer a duplicate of the TestLdap copy: since 8637811167 it switches a live cluster from PasswordAuthenticator to SaslauthdAuthenticator + LDAPRoleManager and checks that only the LDAP password logs in (old Scylla password -> 'Incorrect credentials'); no other test covers that switch (test_switch_with_password_auth starts on saslauthd). Bug: weak-check, the 100 rows are never read back and the pre-existing 'select_modify' grant is masked by the superuser LDAP group. Note: @unmark.next_gating inherited; Jenkins runs predate 8637811167.",
       "issues": [
-        {
-          "kind": "bug",
-          "tag": "wrong-scenario",
-          "ref": "ldap_test.py:358",
-          "text": "SaslAuth variant never switches to SaslauthdAuthenticator (prepare(configure_ldap=False) keeps PasswordAuthenticator); identical to TestLdap copy."
-        },
-        {
-          "kind": "note",
-          "tag": "other",
-          "ref": "tools/ldap_docker.py:211",
-          "text": "add_ldap_object returns result without raising; person objects without ou=Person parent fail silently (unused here)."
-        },
         {
           "kind": "bug",
           "tag": "weak-check",
@@ -688,7 +694,7 @@
           "kind": "note",
           "tag": "stale-mark",
           "ref": "b2ad65fd",
-          "text": "@unmark.next_gating for 2023 instability; 38/38 pass now."
+          "text": "@unmark.next_gating for 2023 instability; 99/99 pass, but those runs predate 8637811167."
         }
       ],
       "jira": "DTEST-659"
