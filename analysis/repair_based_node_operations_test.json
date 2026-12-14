@@ -25,7 +25,7 @@
         {
           "path": "repair_based_node_operations_test.py::TestRepairBasedNodeOperations::test_disable_rbno_for_all_operations",
           "coverage": "full",
-          "note": "identical body (lines 654-667 vs 530-541) except allowed list = all 5 ops; with enable=false that is a superset of the default-list case"
+          "note": "identical body (repair_based_node_operations_test.py:647-653 vs repair_based_node_operations_test.py:521-527) except allowed list = all 5 ops; with enable=false that is a superset of the default-list case"
         },
         {
           "path": "test/cluster/test_topology_ops.py::test_topology_ops",
@@ -497,17 +497,17 @@
       "duplicates": [
         {
           "path": "repair_based_node_operations_test.py::TestRepairBasedNodeOperations::test_enable_rbno_extra_nodes",
-          "coverage": "full",
-          "note": "same flags (all ops allowed), same operations_flow and assertions on 3 nodes (rf=2, 2 racks), and also runs with tablets"
+          "coverage": "partial",
+          "note": "same flags/flow/checks but RF=2 on 3 nodes (2 racks); never runs RBNO removenode/decommission below RF"
         },
         {
           "path": "repair_based_node_operations_test.py::TestRepairBasedNodeOperations::test_enable_rbno_extra_nodes_multi_rack",
-          "coverage": "full",
-          "note": "same flow, 4 nodes"
+          "coverage": "partial",
+          "note": "same flow, 2 DCs x 4 nodes, RF=2 per DC; never runs RBNO removenode/decommission below RF"
         }
       ],
-      "decision": "RED",
-      "reason": "Redundant since 79e88114c3 made it set the same allowed list as the test_enable_rbno_extra_nodes* tests, which run the same flow/assertions (and also under tablets); name 'default_operation' and docstring are stale. Bug: RepairBasedNodeOperationsScenarios.removenode (repair_based_node_operations_test.py:369-373) puts the re.match(removenode_reject_msg, ...) check inside pytest.raises after the raising call, so it never runs; any NodetoolError passes the 'removenode rejected' scenario (since 1e9c7da4cc).",
+      "decision": "YELLOW",
+      "reason": "Kept in scylla-dtest#8103: removing it would leave a gap: it is the only RBNO run of all 5 operations with RF=3 on 3 nodes (vnodes), where RBNO removenode and decommission leave fewer nodes than RF; test_enable_rbno_extra_nodes* use RF=2 and never go below RF, and test_enable_rbno_for_bootstrap[3] has the shape but only bootstrap is RBNO. Its docstring now says why it stays. Since 79e88114c3 it sets the same allowed list (all ops) as test_enable_rbno_extra_nodes*, which run the same flow/assertions with RF=2 (and also under tablets); name 'default_operation' is stale. Bug: RepairBasedNodeOperationsScenarios.removenode (repair_based_node_operations_test.py:369-373) puts the re.match(removenode_reject_msg, ...) check inside pytest.raises after the raising call, so it never runs; any NodetoolError passes the 'removenode rejected' scenario (since 1e9c7da4cc).",
       "issues": [
         {
           "kind": "bug",
@@ -522,7 +522,11 @@
           "text": "Name 'default_operation' and docstring stale: allowed list is set explicitly since 79e88114c3."
         }
       ],
-      "jira": "DTEST-894"
+      "jira": "DTEST-894",
+      "kept": {
+        "pr": 8103,
+        "gap": true
+      }
     },
     "TestRepairBasedNodeOperations::test_ignore_dead_nodes_for_replace_option": {
       "description": "7 nodes in 3 racks, RF=3, 1000 rows, RBNO on. Stops last 3 nodes, replaces one with a new node passing --ignore-dead-nodes-for-replace <host ids of other 2>; asserts replace succeeds and 'repair_reason=replace,' logged on the new node. Guards scylla eba4a4fba4 (RBNO replace ignores dead nodes, allowing replace of multiple dead nodes).",
@@ -792,7 +796,7 @@
         "79bae79da9": "file-level: wait for death and restart removed node after expected failure",
         "13d9801c94": "file-level: helper signature **kwargs"
       },
-      "relevance": "Live: storage_service.cc:2885-2891 rejects removenode when _gossiper.is_alive(host_id) ('the node being removed is alive, maybe you should use decommission instead?').",
+      "relevance": "Live: service/storage_service.cc:2967-2974 rejects removenode when _gossiper.is_alive(host_id) ('the node being removed is alive, maybe you should use decommission instead?').",
       "duplicates": [
         {
           "path": "test/cluster/test_remove_alive_node.py::test_removing_alive_node_fails",
@@ -801,7 +805,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "scylla test/cluster/test_remove_alive_node.py::test_removing_alive_node_fails covers the same check (storage_service.cc:2885) and asserts the message. Bug: message regex at repair_based_node_operations_test.py:369-373 is after the raising call inside pytest.raises, never runs (and would TypeError: re.match on ExceptionInfo) since 1e9c7da4cc. Note: relies on race (kill then removenode before failure detection).",
+      "reason": "scylla test/cluster/test_remove_alive_node.py::test_removing_alive_node_fails covers the same check (service/storage_service.cc:2967-2974, raft_removenode) and asserts the message. Bug: message regex at repair_based_node_operations_test.py:369-373 is after the raising call inside pytest.raises, never runs (and would TypeError: re.match on ExceptionInfo) since 1e9c7da4cc. Note: relies on race (kill then removenode before failure detection).",
       "issues": [
         {
           "kind": "bug",
