@@ -1,8 +1,8 @@
 {
   "file": "manager_general_tests.py",
   "analyzed_at": "2026-12-08",
-  "scylla_rev": "c5c17d6db4",
-  "dtest_rev": "86378111671213c8290a9fcfa30e1ce1a62ed392",
+  "scylla_rev": "964e5bbeb4",
+  "dtest_rev": "edf0864216fc42b3b221b0e4f65729605f842c02",
   "tests": {
     "TestScyllaManagerClusterMgmt::test_adding_cluster_while_its_down": {
       "description": "Starts a 3-node cluster (ccm also starts the manager server and the agents), stops the whole cluster, then calls ScyllaManagerTool.add_cluster for node1 and expects a ScyllaManagerError containing 'connection refused'; any other outcome fails. Meant to check that Scylla Manager refuses to register an offline cluster.",
@@ -22,7 +22,8 @@
         "a7c22bff01": "added @attr('scylla-manager')",
         "0ed2a12d13": "if/assert False replaced by a single assert on 'connection refused'",
         "2d08c58eab": "origin: test added",
-        "23d56e5110": "helper: add_cluster waits for agent port 10001 on running nodes before sctool cluster add; stopped nodes are skipped, so this test still reaches sctool"
+        "23d56e5110": "helper: add_cluster waits for agent port 10001 on running nodes before sctool cluster add; stopped nodes are skipped, so this test still reaches sctool",
+        "0ffa937be8": "Deleted the test: manager_general_tests: remove test_adding_cluster_while_its_down"
       },
       "relevance": "Manager still validates connectivity on cluster add (scylla-manager pkg/service/cluster PutCluster -> ValidateHostsConnectivity, ErrNoValidKnownHost), so the intended behavior is live. It is not reachable here: ccm ScyllaCluster.stop also stops the manager server when skip_manager_server is False, the default for the main cluster (https://github.com/scylladb/scylla-ccm/blob/c10ff2f260e717d7ec3e3ec745793d5f2664c7ac/ccmlib/scylla_cluster.py#L239-L244; same since ccm 1095408, 2018), and the manager's backend DB is node1 of the same cluster. The first sctool call in add_cluster (version, dtest_scylla_manager.py:791) fails with 'dial tcp <node1>:5080: connect: connection refused' from sctool to the manager server; ccm raises on the non-zero exit and SCTool.run wraps it into ScyllaManagerError (dtest_scylla_manager.py:829), which the assertion matches.",
       "duplicates": [
@@ -37,7 +38,7 @@
           "note": "scylla stopped + REST blocked on every host -> ValidateHostsConnectivity returns ErrNoValidKnownHost (already-added cluster)"
         }
       ],
-      "decision": "RED",
+      "decision": "DELETED",
       "reason": "The assert passes for an unrelated reason: 'connection refused' comes from sctool failing to reach the manager server, which ccm's cluster.stop() stops together with the nodes (true since origin), so the test passes whatever manager does with an offline cluster. Removal loses no coverage; the intended scenario (cluster add rejected on failed connectivity) is covered by scylla-manager TestServiceStorageIntegration/'failed connectivity check'. Bug: wrong-scenario, the manager server is down when add_cluster runs.",
       "issues": [
         {
@@ -46,7 +47,13 @@
           "ref": "manager_general_tests.py:23",
           "text": "cluster.stop() also stops the manager server (ccm ScyllaCluster.stop); 'connection refused' is sctool -> server :5080, not manager rejecting an offline cluster"
         }
-      ]
+      ],
+      "deleted": {
+        "sha": "0ffa937be81ce35053d1dbbd3a5d4b2125a10042",
+        "date": "2026-11-18",
+        "pr": 7842,
+        "prev": "RED"
+      }
     },
     "TestScyllaManagerClusterMgmt::test_add_more_than_one_scylla_cluster": {
       "description": "Starts one 3-node cluster and registers it twice in Scylla Manager, as 'cluster1' via node1 and 'cluster2' via node2, then asserts that the name column of sctool cluster list equals both names. It checks that manager can hold several cluster entries; no second Scylla cluster is created.",
@@ -64,7 +71,8 @@
         "8c8d2b9c6d": "cluster start waits for binary proto / other notice (was False)",
         "a7c22bff01": "added @attr('scylla-manager')",
         "86c5d55a2c": "moved from scylla_manager_cluster_mgmt.py into scylla_manager_cluster_mgmt_test.py as add_more_than_one_scylla_cluster_test",
-        "4be60c6d9f": "origin: test added"
+        "4be60c6d9f": "origin: test added",
+        "6b5abaa17c": "Deleted the test: manager_general_tests: remove test_add_more_than_one_scylla_cluster"
       },
       "relevance": "sctool cluster add / cluster list and several clusters per manager are live (scylla-manager pkg/command/cluster, restapi /api/v1/clusters). Nothing on the Scylla side is checked.",
       "duplicates": [
@@ -84,7 +92,7 @@
           "note": "adds two distinct clusters to one manager and backs up both"
         }
       ],
-      "decision": "RED",
+      "decision": "DELETED",
       "reason": "The scenario (one cluster registered under several names, then listed) is fully covered by scylla-manager TestServiceStorageIntegration/'list not empty'; adding two real clusters is exercised by test_sctool_status_of_two_clusters_when_one_is_faulty (GREEN) and manager_backup_tests.py::TestScyllaMgmtBackup::test_backup_files_multiple_clusters. 134s for a cluster-list check. Bug: wrong-scenario, both entries point at the same ccm cluster, so a failure to add a second, distinct cluster would go unnoticed.",
       "issues": [
         {
@@ -93,7 +101,13 @@
           "ref": "manager_general_tests.py:23",
           "text": "'more than one scylla cluster' registers the same ccm cluster twice (node1, node2 hosts); no second cluster exists"
         }
-      ]
+      ],
+      "deleted": {
+        "sha": "6b5abaa17ca0009fe646da967ddfebca4c99c6dc",
+        "date": "2026-11-18",
+        "pr": 7842,
+        "prev": "RED"
+      }
     },
     "TestScyllaManagerClusterMgmt::test_removing_node_from_managed_cluster": {
       "description": "Starts a 1-DC, 3-rack, 3-node cluster, adds it to manager, then ccm-removes node3 (Cluster.remove: kill -9 of scylla and its agent, delete the node dir; no decommission/removenode, so node3 stays in the ring). Polls sctool status (get_hosts_health) for up to 30s until node3 is DN, and asserts on that same snapshot that node3's CQL and REST columns are empty ('-'). Guards scylla-manager#2973 (a killed node showed UN with CQL ERROR / REST DOWN).",
