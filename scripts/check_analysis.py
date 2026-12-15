@@ -27,7 +27,7 @@ REVIEW_KEYS = {"by", "url", "date", "pr", "verdict"}
 REVIEW_FINAL = {"url", "verdict"}  # can't change once committed
 VERDICT = {"keep": "GREEN", "remove": "RED"}
 
-DTEST_PATH = re.compile(r"(?!test/)([\w/]+)\.py::(\w+::\w+)")
+DTEST_PATH = re.compile(r"(?:(?:scylla-)?dtest(?::|\s)\s*)?(?!test/)([\w/]+)\.py::(\w+::\w+)(?:\s*\(dtest\))?")
 
 # dtest tests a dev-accepted removal relies on (`full` duplicates): not RED, their removal needs its own review
 covers = {}  # (module, Class::test) → ["<module>::<test> (#<pr>)", ...]

@@ -28,6 +28,8 @@ For EACH of those tests:
    (`git -C ~/github/scylladb grep -il dtest upstream/master -- test/`, `git -C ~/github/scylladb log --grep=<keyword> upstream/master`,
    keyword grep in test dirs).
    Also check other dtest files for overlapping tests. Say full / partial / none, with paths::test names.
+   `duplicates.path` formats (scripts parse them): scylla `test/<path>::<test>`, dtest `<file>.py::<Class>::<test>`
+   (no repo prefix), manager `scylla-manager@<short sha> <path>::<test>`, other repos `<org>/<repo>:<path>::<test>`.
    `full` only if the duplicate runs the dtest's code path under the same conditions; read its setup, not just its
    steps: tablets vs vnodes (`test/cluster` creates keyspaces on tablets unless the test opts out; tablets skip
    cleanup and other vnode-only paths), build mode (error-injection tests skip release; the dtest runs in release),
