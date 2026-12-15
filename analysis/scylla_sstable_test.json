@@ -1,8 +1,8 @@
 {
   "file": "scylla_sstable_test.py",
-  "analyzed_at": "2026-10-20",
-  "scylla_rev": "c5c17d6db4",
-  "dtest_rev": "86378111671213c8290a9fcfa30e1ce1a62ed392",
+  "analyzed_at": "2026-12-15",
+  "scylla_rev": "964e5bbeb4",
+  "dtest_rev": "edf0864216fc42b3b221b0e4f65729605f842c02",
   "tests": {
     "TestScyllaSstableDumpData::test_scylla_sstable_basic": {
       "description": "Single node, table (name text PK, value_one int, value_two int), inserts 4 rows, flushes, runs `scylla sstable dump-data --merge` via ccm `run_scylla_sstable` (snapshot + schema autodetection, no --schema-file), parses partition key + column values from JSON and compares to the inserted tuples with `ScyllaSstable._compare_data` (scylla_sstable_test.py:42: set symmetric difference must be empty -> exact, order-insensitive). Guards correctness of dump-data JSON content for simple int/text columns; written as feature-parity demo vs C* sstabledump.",
@@ -102,7 +102,7 @@
       ]
     },
     "TestScyllaSstableDumpataAllDatatypes::test_sstabledump_all_datatypes": {
-      "description": "Uses CqlshPrepare.all_datatypes_prepare (cqlsh_tests/cqlsh_copy_tests.py:133) to create a table with ~23 column types, drops UDT columns t,u, inserts one row, dumps with `dump-data --merge`, converts each JSON column back to Python (class-local `_fetch_data_from_json`, line 185) and compares positionally with the override `_compare_data` (line 236: `==` per column, only first len(src)-2 columns). Guards dump-data JSON formatting of native types and non-frozen list/set/map cells, plus tuple.",
+      "description": "Uses CqlshPrepare.all_datatypes_prepare (cqlsh_tests/cqlsh_copy_tests.py:133) to create a table with ~23 column types, drops UDT columns t,u, inserts one row, dumps with `dump-data --merge`, converts each JSON column back to Python (class-local `_fetch_data_from_json`, line 176) and compares positionally with the override `_compare_data` (line 222: `==` per column, only first len(src)-2 columns). Guards dump-data JSON formatting of native types and non-frozen list/set/map cells, plus tuple.",
       "origin": {
         "sha": "23ebb56d56",
         "date": "2023-06-16",
@@ -110,11 +110,12 @@
         "summary": "Add scylla_sstable_test.py: port of sstabledump all-datatypes test (sstabledump origin a882864020, PR 471, 2017)."
       },
       "commits": {
+        "9c8b8ec1f2": "Dropped dateutil and the add_z retry loop: timestamps (k, map r keys) parsed with datetime.fromisoformat, zone-less values treated as UTC; single compare pass.",
         "9ffd273f04": "formatting (ruff format)",
         "d280b6a2f7": "Added add_z loop: try parsing timestamps with and without appended 'Z' so test passes before/after scylladb#14726 (ISO 8601 timestamps with Z).",
         "23ebb56d56": "test added"
       },
-      "relevance": "Live: dump-data JSON per-type rendering. scylladb#14726 (ff721ec3e3, 2023-07-17) made timestamps end with 'Z', so the add_z=True path is obsolete. The UDT drop workaround references scylla-tools-java#24 (Java sstabledump), irrelevant to scylla-sstable which dumps UDTs (cqlpy clustering_table_with_udt).",
+      "relevance": "Live: dump-data JSON per-type rendering. scylladb#14726 (ff721ec3e3, 2023-07-17) made timestamps end with 'Z', which datetime.fromisoformat parses (dtest 9c8b8ec1f2). The UDT drop workaround references scylla-tools-java#24 (Java sstabledump), irrelevant to scylla-sstable which dumps UDTs (cqlpy clustering_table_with_udt).",
       "duplicates": [
         {
           "path": "test/cqlpy/test_tools.py::test_scylla_sstable_query_data_types",
@@ -133,7 +134,7 @@
         }
       ],
       "decision": "YELLOW",
-      "reason": "Only test checking dump-data JSON per-type values against inserted data, but heavily weakened and partly covered by query_data_types (same types via `query`). Bug: `_compare_data` override (scylla_sstable_test.py:230-231) loops range(len(src)-2), so v/w (nested frozen collections) are never compared; UDT columns t,u dropped (155-158) with stale TODO citing scylla-tools-java#24. Note: add_z workaround (174-183, 190-198) obsolete since scylla ff721ec3e3 (#14726): 'Z'+'Z' parses to a naive datetime with dateutil UnknownTimezoneWarning ('will raise an exception' in future), and that exception would not be AssertionError so the fallback would not catch it. Note: dead CalledProcessError handler in `_dump_data` (ccm raises ToolError).",
+      "reason": "Only test checking dump-data JSON per-type values against inserted data, but heavily weakened and partly covered by query_data_types (same types via `query`). Bug: `_compare_data` override (scylla_sstable_test.py:230-231) loops range(len(src)-2), so v/w (nested frozen collections) are never compared; UDT columns t,u dropped (155-158) with stale TODO citing scylla-tools-java#24. Note: dead CalledProcessError handler in `_dump_data` (ccm raises ToolError).",
       "issues": [
         {
           "kind": "bug",
@@ -146,12 +147,6 @@
           "tag": "stale-comment",
           "ref": "scylla_sstable_test.py:155-158",
           "text": "UDT columns t,u dropped with stale TODO citing scylla-tools-java#24 (Java sstabledump); scylla-sstable dumps UDTs."
-        },
-        {
-          "kind": "note",
-          "tag": "dead-code",
-          "ref": "scylla_sstable_test.py:174-185",
-          "text": "add_z workaround obsolete since scylla ff721ec3e3 (#14726); its fallback wouldn't catch a future dateutil exception."
         },
         {
           "kind": "note",
