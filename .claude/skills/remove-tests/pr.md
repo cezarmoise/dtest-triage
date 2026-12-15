@@ -65,12 +65,13 @@ has binary files).
      - open PRs touching the same tests: `gh pr list -R scylladb/scylla-dtest --state open --search <file name>
        --json number,title,labels,files`. One changes a removed test → name it in the body; it has backport labels
        → ask the user: it should merge first, then rebase (#7842).
-     - Two independent reviews (they catch coverage gaps the self-review misses): 2 subagents (Agent tool), in
+     - Independent reviews (they catch coverage gaps the self-review misses): subagents (Agent tool), in
        parallel, in this worktree; each gets the branch, `B=$(git merge-base HEAD upstream/next)` and the material
        path, returns findings only (no edits, commits or pushes):
-       - CodeRabbit deep: `coderabbit:code-reviewer` agent, `coderabbit review --agent --deep --committed
-         --base-commit $B --context <material>` (without `--deep`, deletion-only diffs got no file review).
-         Not authenticated → ask the user.
+       - CodeRabbit deep, only if `git diff --shortstat $B` has insertions: `coderabbit:code-reviewer` agent,
+         `coderabbit review --agent --deep --committed --base-commit $B --context <material>`. A diff without
+         added lines gets no file review, `--deep` or not ("No fresh detailed file review was performed", 0
+         findings: not reviewed, not a clean pass). Not authenticated → ask the user.
        - Coverage (`general-purpose`; give it the commits, not your conclusions): every claim of every message
          checked at the cited sha (the test exists, the lines match, it checks what the message says), and per
          removed test, whether the cited duplicates check its scenario and assertions under the same conditions
