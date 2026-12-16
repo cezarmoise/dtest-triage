@@ -1005,23 +1005,28 @@
       "relevance": "Live: getendpoints -> /storage_service/natural_endpoints.",
       "duplicates": [
         {
-          "path": "test/nodetool/test_getendpoints.py",
+          "path": "test/nodetool/test_getendpoints.py::test_getendpoints",
           "coverage": "full",
-          "note": "mocked REST, CLI incl. key_components variant"
+          "note": "mocked REST: exact request and output for 1 and 2 endpoints, stronger than the 127.0. prefix check; key_components variant in test_getendpoints_key_components_param"
         },
         {
-          "path": "test/rest_api/test_storage_service.py::test_storage_service_get_natural_endpoints*",
+          "path": "test/cluster/test_repair.py::test_vnode_keyspace_describe_ring",
           "coverage": "partial",
-          "note": "real server natural_endpoints (tablets)"
+          "note": "natural_endpoints equals the describe_ring endpoints for 100 keys on 2 nodes, vnodes only; REST, not nodetool"
+        },
+        {
+          "path": "test/rest_api/test_storage_service.py::test_storage_service_get_natural_endpoints",
+          "coverage": "partial",
+          "note": "same API, 1 node, tablets and vnodes (+ compound key, key with colon, v2 variants); REST, not nodetool"
         },
         {
           "path": "read_repair_test.py::TestReadRepair::test_alter_rf_and_run_read_repair",
-          "coverage": "full",
-          "note": "real-server getendpoints (read_repair_test.py:94) on an RF=1 keyspace whose result picks the replica the test relies on (wrong replica fails it); same jobs (next-dtest-consistent-topology vnodes, next-dtest-tablets). audit_table_migration.py:265 also uses it but has no recorded runs (require mark)"
+          "coverage": "partial",
+          "note": "real nodetool getendpoints, RF=1, gating; only checks that the last output line is a node's address: a wrong replica would not fail it (it would flush the wrong node and still pass)"
         }
       ],
       "decision": "RED",
-      "reason": "Low-value assertion (only checks an IP prefix, never that it is the actual replica) and getendpoints is exercised with real dependency on correctness in read_repair_test.py:94 (test_alter_rf_and_run_read_repair, same vnodes and tablets jobs), plus mock test/nodetool/test_getendpoints.py and rest_api natural_endpoints tests. Note: class fixture sets start_rpc=true, UNUSED in scylla (db/config.cc:1288; nodetool_additional_test.py:58); fixture_set_cluster_settings builds queries_method_list/multi_dc_queries_method_list that nothing uses (:68-86).",
+      "reason": "Low-value assertion (only checks an IP prefix, never that it is the actual replica) and the command is fully covered by test/nodetool/test_getendpoints.py::test_getendpoints (mocked REST, exact output); the endpoints by test/cluster/test_repair.py::test_vnode_keyspace_describe_ring (2 nodes, vnodes) and the rest_api natural_endpoints tests (1 node, tablets and vnodes). The real command still runs in read_repair_test.py:94 (test_alter_rf_and_run_read_repair, same vnodes and tablets jobs), which doesn't check that the replica is the right one. Note: class fixture sets start_rpc=true, UNUSED in scylla (db/config.cc:1288; nodetool_additional_test.py:58); fixture_set_cluster_settings builds queries_method_list/multi_dc_queries_method_list that nothing uses (:68-86).",
       "issues": [
         {
           "kind": "bug",
@@ -2299,9 +2304,14 @@
           "note": "same single-table keyspace and assertions; only `ks` vs `ks cf` argument"
         },
         {
+          "path": "test/rest_api/test_compaction_task.py::test_rewrite_sstables_keyspace_compaction_task",
+          "coverage": "partial",
+          "note": "keyspace scrub of a table with data, scrub tasks finish; default mode (VALIDATE), valid sstables only"
+        },
+        {
           "path": "test/rest_api/test_storage_service.py::test_storage_service_keyspace_scrub",
           "coverage": "partial",
-          "note": "keyspace scrub with and without cf on multi-table keyspace"
+          "note": "keyspace scrub with and without cf; weak: default mode (VALIDATE), two empty tables, only the HTTP status"
         },
         {
           "path": "test/boost/scrub_test.cc::sstable_scrub_skip_mode_test / sstable_scrub_segregate_mode_test / sstable_scrub_skip_mode_malformed_sstable_test",
@@ -2330,7 +2340,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Since 0edba4b0 removed cf2, the keyspace has one table, so this is identical to test_scrub_sstable_with_invalid_fragment except the CLI arg; scylla#8212 multi-table scenario (its reason to exist) is no longer exercised; keyspace vs table scrub REST covered by test/rest_api/test_storage_service.py::test_storage_service_keyspace_scrub. Bug: only asserts log lines (one invalid-fragment error + 'Finished scrubbing') — no check of surviving data, sstable count or segregation result; the scrub_keyspace except path accepts nodetool failure ('scrub failed: aborted') too (:1831-1836). Note: regex '\\]  mismatching index/data' has a double space (:2031) and never matches scylla's report format; 'Skipping invalid (clustering row|partition)' (:2033) is dead (scylla logs '...; Skipping', compaction.cc:1694/1736), harmless as it is OR-ed; docstrings stale ('by refresh', '--skip-corrupted', boost test name). Note: class fixture sets start_rpc=true, UNUSED in scylla (db/config.cc:1288; nodetool_additional_test.py:58); fixture_set_cluster_settings builds queries_method_list/multi_dc_queries_method_list that nothing uses (:68-86).",
+      "reason": "Since 0edba4b0 removed cf2, the keyspace has one table, so this is identical to test_scrub_sstable_with_invalid_fragment except the CLI arg; scylla#8212 multi-table scenario (its reason to exist) is no longer exercised; the keyspace form of the scrub REST call is only checked in its default mode (VALIDATE) on valid sstables: test/rest_api/test_compaction_task.py::test_rewrite_sstables_keyspace_compaction_task (table with data, scrub tasks finish); test/rest_api/test_storage_service.py::test_storage_service_keyspace_scrub is weaker (empty tables, HTTP status only). Bug: only asserts log lines (one invalid-fragment error + 'Finished scrubbing') — no check of surviving data, sstable count or segregation result; the scrub_keyspace except path accepts nodetool failure ('scrub failed: aborted') too (:1831-1836). Note: regex '\\]  mismatching index/data' has a double space (:2031) and never matches scylla's report format; 'Skipping invalid (clustering row|partition)' (:2033) is dead (scylla logs '...; Skipping', compaction.cc:1694/1736), harmless as it is OR-ed; docstrings stale ('by refresh', '--skip-corrupted', boost test name). Note: class fixture sets start_rpc=true, UNUSED in scylla (db/config.cc:1288; nodetool_additional_test.py:58); fixture_set_cluster_settings builds queries_method_list/multi_dc_queries_method_list that nothing uses (:68-86).",
       "issues": [
         {
           "kind": "bug",
@@ -2496,9 +2506,14 @@
           "note": "same single-table keyspace and assertions; only `ks` vs `ks cf` argument"
         },
         {
+          "path": "test/rest_api/test_compaction_task.py::test_rewrite_sstables_keyspace_compaction_task",
+          "coverage": "partial",
+          "note": "keyspace scrub of a table with data, scrub tasks finish; default mode (VALIDATE), valid sstables only"
+        },
+        {
           "path": "test/rest_api/test_storage_service.py::test_storage_service_keyspace_scrub",
           "coverage": "partial",
-          "note": "keyspace scrub with and without cf on multi-table keyspace"
+          "note": "keyspace scrub with and without cf; weak: default mode (VALIDATE), two empty tables, only the HTTP status"
         },
         {
           "path": "test/boost/scrub_test.cc::sstable_scrub_skip_mode_test / sstable_scrub_segregate_mode_test / sstable_scrub_skip_mode_malformed_sstable_test",
@@ -2527,7 +2542,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Since 0edba4b0 removed cf2, the keyspace has one table, so this is identical to test_scrub_segregate_sstable_with_invalid_fragment except the CLI arg; scylla#8212 multi-table scenario (its reason to exist) is no longer exercised; keyspace vs table scrub REST covered by test/rest_api/test_storage_service.py::test_storage_service_keyspace_scrub. Bug: only asserts log lines (one invalid-fragment error + 'Finished scrubbing') — no check of surviving data, sstable count or segregation result; the scrub_keyspace except path accepts nodetool failure ('scrub failed: aborted') too (:1831-1836). Note: regex '\\]  mismatching index/data' has a double space (:2031) and never matches scylla's report format; docstrings stale ('by refresh', '--skip-corrupted', boost test name). Note: class fixture sets start_rpc=true, UNUSED in scylla (db/config.cc:1288; nodetool_additional_test.py:58); fixture_set_cluster_settings builds queries_method_list/multi_dc_queries_method_list that nothing uses (:68-86).",
+      "reason": "Since 0edba4b0 removed cf2, the keyspace has one table, so this is identical to test_scrub_segregate_sstable_with_invalid_fragment except the CLI arg; scylla#8212 multi-table scenario (its reason to exist) is no longer exercised; the keyspace form of the scrub REST call is only checked in its default mode (VALIDATE) on valid sstables: test/rest_api/test_compaction_task.py::test_rewrite_sstables_keyspace_compaction_task (table with data, scrub tasks finish); test/rest_api/test_storage_service.py::test_storage_service_keyspace_scrub is weaker (empty tables, HTTP status only). Bug: only asserts log lines (one invalid-fragment error + 'Finished scrubbing') — no check of surviving data, sstable count or segregation result; the scrub_keyspace except path accepts nodetool failure ('scrub failed: aborted') too (:1831-1836). Note: regex '\\]  mismatching index/data' has a double space (:2031) and never matches scylla's report format; docstrings stale ('by refresh', '--skip-corrupted', boost test name). Note: class fixture sets start_rpc=true, UNUSED in scylla (db/config.cc:1288; nodetool_additional_test.py:58); fixture_set_cluster_settings builds queries_method_list/multi_dc_queries_method_list that nothing uses (:68-86).",
       "issues": [
         {
           "kind": "bug",
@@ -3005,9 +3020,29 @@
       "relevance": "Live: nodetool scrub -m VALIDATE -> REST storage_service/keyspace_scrub scrub_mode=VALIDATE (scylla-nodetool.cc:2360-2362); validate path compaction.cc:2242-2262 logs 'Scrubbing in validate mode'/'Finished scrubbing in validate mode ... sstable is invalid', errors via report_validation_error '[Scrub compaction ks.cf] <what>' (:1623). abort_on_malformed_sstable_error Used (db/config.cc:1566).",
       "duplicates": [
         {
-          "path": "test/boost/scrub_test.cc::sstable_scrub_validate_mode_test_corrupted_content / _corrupted_file / _corrupted_index / _corrupted_file_digest",
+          "path": "test/boost/scrub_test.cc::sstable_scrub_validate_mode_test_corrupted_content",
           "coverage": "full",
-          "note": "deterministic corruption, asserts validation errors and quarantine"
+          "note": "partitions out of order, compressed and not; validation_errors > 0 and quarantined; not checked: a real node not crashing on random bytes at a random offset"
+        },
+        {
+          "path": "test/boost/scrub_test.cc::sstable_scrub_validate_mode_test_corrupted_file",
+          "coverage": "full",
+          "note": "Data overwritten, compressed and not; validation_errors > 0 and quarantined; not checked: a real node not crashing on random bytes at a random offset"
+        },
+        {
+          "path": "test/boost/scrub_test.cc::sstable_scrub_validate_mode_test_corrupted_index",
+          "coverage": "full",
+          "note": "Index overwritten, compressed and not; validation_errors > 0 and quarantined; not checked: a real node not crashing on random bytes at a random offset"
+        },
+        {
+          "path": "test/boost/scrub_test.cc::sstable_scrub_validate_mode_test_corrupted_file_digest",
+          "coverage": "full",
+          "note": "wrong Digest, compressed and not; validation_errors > 0 and quarantined; not checked: a real node not crashing on random bytes at a random offset"
+        },
+        {
+          "path": "compaction_additional_test.py::TestValidationCompaction::test_validation_compaction_detects_sstable_corruption",
+          "coverage": "partial",
+          "note": "real node restarted with a corrupted sstable, VALIDATE through REST, checks the logged errors and the quarantined files; out-of-order content only, not random bytes"
         },
         {
           "path": "nodetool_additional_test.py::TestNodetool::test_validate_sstable_with_invalid_fragment",
@@ -3021,13 +3056,13 @@
         }
       ],
       "decision": "RED",
-      "reason": "No effective assertion: random corruption, 'found no corruption' pytest.fail was replaced by break in f229207f, retries end silently after 3 tries (:1924-1927), UnicodeDecodeError swallowed (:1928), final SELECT wrapped in bare except/pass and skipped when corruption found (:1932-1937); deterministic validate-on-corruption fully covered by test/boost/scrub_test.cc::sstable_scrub_validate_mode_test_* and nodetool path by test_validate_sstable_with_invalid_fragment. SEGREGATE sibling already skipped for the same random-corruption reason (8e7ba9de, scylla#15693 closed 2026-03-23). Note: 'expect_data_loss' misnomer (VALIDATE is read-only); patterns 'Scrub ks\\.cf <jobid>...' (:1899, :1909) never match validate-mode logs (compaction.cc:2251/2262 have no '[Scrub ks.cf uuid]' prefix); unused `addr` (:1890). Note: class fixture sets start_rpc=true, UNUSED in scylla (db/config.cc:1288; nodetool_additional_test.py:58); fixture_set_cluster_settings builds queries_method_list/multi_dc_queries_method_list that nothing uses (:68-86).",
+      "reason": "Never checks that the corruption is found (it can still fail: unexpected nodetool error, missing scrub start/end log messages, node not starting, crashes, cores or unignored log errors): random corruption, 'found no corruption' pytest.fail was replaced by break in f229207f, retries end silently after 3 tries (:1924-1927), UnicodeDecodeError swallowed (:1928), final SELECT wrapped in bare except/pass and skipped when corruption found (:1932-1937); deterministic validate-on-corruption fully covered by test/boost/scrub_test.cc::sstable_scrub_validate_mode_test_* on a real node by compaction_additional_test.py::TestValidationCompaction::test_validation_compaction_detects_sstable_corruption (REST) and test_validate_sstable_with_invalid_fragment (nodetool), both with out-of-order content. SEGREGATE sibling skipped because scrub was never designed to recover arbitrary corruption (8e7ba9de, scylla#15693 closed 2026-03-23); that commit left this VALIDATE test running. Note: 'expect_data_loss' misnomer (VALIDATE is read-only); patterns 'Scrub ks\\.cf <jobid>...' (:1899, :1909) never match validate-mode logs (compaction.cc:2251/2262 have no '[Scrub ks.cf uuid]' prefix); unused `addr` (:1890). Note: class fixture sets start_rpc=true, UNUSED in scylla (db/config.cc:1288; nodetool_additional_test.py:58); fixture_set_cluster_settings builds queries_method_list/multi_dc_queries_method_list that nothing uses (:68-86).",
       "issues": [
         {
           "kind": "bug",
-          "tag": "cant-fail",
+          "tag": "weak-check",
           "ref": "nodetool_additional_test.py:1334-1347",
-          "text": "No effective assertion: retries end silently, UnicodeDecodeError swallowed, final SELECT in bare except and skipped on corruption."
+          "text": "Never checks that the corruption is found: retries end silently, UnicodeDecodeError swallowed, final SELECT in bare except and skipped on corruption."
         },
         {
           "kind": "note",
@@ -3182,9 +3217,14 @@
           "note": "same single-table keyspace and assertions; only `ks` vs `ks cf` argument"
         },
         {
+          "path": "test/rest_api/test_compaction_task.py::test_rewrite_sstables_keyspace_compaction_task",
+          "coverage": "partial",
+          "note": "keyspace scrub of a table with data, scrub tasks finish; default mode (VALIDATE), valid sstables only"
+        },
+        {
           "path": "test/rest_api/test_storage_service.py::test_storage_service_keyspace_scrub",
           "coverage": "partial",
-          "note": "keyspace scrub with and without cf on multi-table keyspace"
+          "note": "keyspace scrub with and without cf; weak: default mode (VALIDATE), two empty tables, only the HTTP status"
         },
         {
           "path": "test/boost/scrub_test.cc::sstable_scrub_validate_mode_test_corrupted_content / _corrupted_file / _corrupted_index (+ _no_quarantine)",
@@ -3213,7 +3253,7 @@
         }
       ],
       "decision": "RED",
-      "reason": "Since 0edba4b0 removed cf2, the keyspace has one table, so this is identical to test_validate_sstable_with_invalid_fragment except the CLI arg; keyspace vs table scrub REST covered by test/rest_api/test_storage_service.py::test_storage_service_keyspace_scrub. Bug: helper only asserts log lines (one invalid-fragment error + 'Finished scrubbing', :2036) - no check that nodetool reports invalid sstables or that the sstable was quarantined; _scrub_keyspace accepts both nodetool success and 'scrub failed: ...' (:1830-1836), so nodetool exit status is not verified. Note: regex '\\]  mismatching index/data' has a double space (:2031) and never matches scylla's '[Scrub compaction ks.cf] mismatching index/data...' (compaction.cc:1623, sstables/mx/reader.cc:2078); docstrings stale ('by refresh', boost test name). Note: class fixture sets start_rpc=true, UNUSED in scylla (db/config.cc:1288; nodetool_additional_test.py:58); fixture_set_cluster_settings builds queries_method_list/multi_dc_queries_method_list that nothing uses (:68-86).",
+      "reason": "Since 0edba4b0 removed cf2, the keyspace has one table, so this is identical to test_validate_sstable_with_invalid_fragment except the CLI arg; the keyspace form of the scrub REST call is only checked in its default mode (VALIDATE) on valid sstables: test/rest_api/test_compaction_task.py::test_rewrite_sstables_keyspace_compaction_task (table with data, scrub tasks finish); test/rest_api/test_storage_service.py::test_storage_service_keyspace_scrub is weaker (empty tables, HTTP status only). Bug: helper only asserts log lines (one invalid-fragment error + 'Finished scrubbing', :2036) - no check that nodetool reports invalid sstables or that the sstable was quarantined; _scrub_keyspace accepts both nodetool success and 'scrub failed: ...' (:1830-1836), so nodetool exit status is not verified. Note: regex '\\]  mismatching index/data' has a double space (:2031) and never matches scylla's '[Scrub compaction ks.cf] mismatching index/data...' (compaction.cc:1623, sstables/mx/reader.cc:2078); docstrings stale ('by refresh', boost test name). Note: class fixture sets start_rpc=true, UNUSED in scylla (db/config.cc:1288; nodetool_additional_test.py:58); fixture_set_cluster_settings builds queries_method_list/multi_dc_queries_method_list that nothing uses (:68-86).",
       "issues": [
         {
           "kind": "bug",
