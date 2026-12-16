@@ -1,6 +1,6 @@
 {
   "file": "cql_tracing_addition_test.py",
-  "analyzed_at": "2026-11-23",
+  "analyzed_at": "2026-12-16",
   "scylla_rev": "964e5bbeb4",
   "dtest_rev": "72abf4e02519eaee457ad7da4b85115c8f211a95",
   "tests": {
@@ -462,19 +462,15 @@
         "d26a91ee36": "3 racks via generate_cluster_topology, rf=3 (rf-rack-valid)",
         "047420a389": "file-level: unified verify into _verify_tracing_info, allowing Data|Index; introduced unescaped '| addr |' for range verify -> asserts became no-ops",
         "9922cda8fe": "file-level: class added to next_gating",
-        "d22c82e604": "file-level: removed 'assert not err' from cqlsh helpers (cqlsh-rs)"
+        "d22c82e604": "file-level: removed 'assert not err' from cqlsh helpers (cqlsh-rs)",
+        "53f31fbe3c": "file-level: deleted the 6 single-node TestTracingReadAccess tests (moved to cqlpy); this test unchanged"
       },
       "relevance": "Live: 'Reading partition range {} from sstable {}' (sstables/sstable_set.cc:737), 'Reading key {} from sstable {}' (sstable_set.cc:941), 'scheduling/finished bulk DMA read' (tracing/traced_file.cc:218,222); enable_cache config live (db/config.cc:1446). SCYLLADB-5934 (New, found by the cqlpy port 4cd6f5ca73): a scan of a shard with a single sstable emits no 'Reading partition range ... from sstable' event (single-sstable shortcut in sstable_set::make_local_shard_sstable_reader, sstables/sstable_set.cc:1384). One flush -> likely a single sstable per shard, so a working range check here would hit it.",
       "duplicates": [
         {
           "path": "test/cqlpy/test_dtest.py::test_tracing_read_all_partitions",
           "coverage": "partial",
-          "note": "translation of the single-node scan variant: real asserts on partition-range sstable read + bulk DMA trace events, single node, BYPASS CACHE, xfail SCYLLADB-5934; not the per-node trace source."
-        },
-        {
-          "path": "cql_tracing_addition_test.py::TestTracingReadAccess::test_tracing_info_for_all_partitions",
-          "coverage": "partial",
-          "note": "same check x3 nodes; adds multi-node trace sources."
+          "note": "translation of the single-node scan variant: real asserts on partition-range sstable read + bulk DMA trace events, single node, BYPASS CACHE, xfail SCYLLADB-5934; not the per-node trace source. Replaces the deleted single-node dtest test_tracing_info_for_all_partitions (53f31fbe3c, PR 7713)."
         },
         {
           "path": "read_amplification_test.py::TestMultiShardReader (get_reader_shards)",
@@ -483,7 +479,7 @@
         }
       ],
       "decision": "YELLOW",
-      "reason": "3 nodes x per-node trace source (~20s); the single-node sstable-read trace is now covered by cqlpy test_tracing_read_all_partitions (scylla 4cd6f5ca73), the per-node address check is in the dead '| addr |' part. Note: set_trace_probability(1.0) unnecessary — cqlsh 'TRACING ON' already traces the query. No-op since 047420a3 (PR 1818, 2020-12-15); before that the 'Reading partition range' regex had no '|' and was a real check. Bug: all 3 regexes in _verify_tracing_info (cql_tracing_addition_test.py:116-119) end in unescaped '| {addr} |' -> top-level alternation with an empty alternative, so PytestRegex (re.match) always returns True; verified empirically, and independently by the scylla port 4cd6f5ca73. The test cannot fail on missing trace output; its 100% pass rate is meaningless. Note: even with '|' escaped, PytestRegex uses re.match (anchored, no DOTALL) vs old assertRegexpMatches (re.search) since pytest port fa0e7515, so a naive fix always fails. Note: d22c82e604 (PR 6887, cqlsh-rs) removed 'assert not err' from all run_cqlsh helpers; cqlsh-rs TRACING output format unverified. Note: sstable path interpolated into regex unescaped (:188-190).",
+      "reason": "3 nodes x per-node trace source (~20s); the single-node sstable-read trace is now covered by cqlpy test_tracing_read_all_partitions (scylla 4cd6f5ca73), which replaced the deleted single-node dtest test_tracing_info_for_all_partitions (53f31fbe3c, PR 7713); its multi-node, per-node address check is in the dead '| addr |' part. Note: set_trace_probability(1.0) unnecessary — cqlsh 'TRACING ON' already traces the query. No-op since 047420a3 (PR 1818, 2020-12-15); before that the 'Reading partition range' regex had no '|' and was a real check. Bug: all 3 regexes in _verify_tracing_info (cql_tracing_addition_test.py:116-119) end in unescaped '| {addr} |' -> top-level alternation with an empty alternative, so PytestRegex (re.match) always returns True; verified empirically, and independently by the scylla port 4cd6f5ca73. The test cannot fail on missing trace output; its 100% pass rate is meaningless. Note: even with '|' escaped, PytestRegex uses re.match (anchored, no DOTALL) vs old assertRegexpMatches (re.search) since pytest port fa0e7515, so a naive fix always fails. Note: d22c82e604 (PR 6887, cqlsh-rs) removed 'assert not err' from all run_cqlsh helpers; cqlsh-rs TRACING output format unverified. Note: sstable path interpolated into regex unescaped (:188-190).",
       "issues": [
         {
           "kind": "bug",
