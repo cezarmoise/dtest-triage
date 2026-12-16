@@ -103,15 +103,30 @@
           "path": "test/cqlpy/test_using_timeout.py::test_per_query_timeout_effective",
           "coverage": "partial",
           "note": "read with 0 timeout (USING TIMEOUT 0ms) -> ReadTimeout; same coordinator deadline path, per-query instead of config option"
+        },
+        {
+          "path": "test/cqlpy/test_dtest.py::test_local_query_times_out",
+          "coverage": "partial",
+          "note": "Sets the same two options to 0, full scan only (range timeout), single node."
+        },
+        {
+          "path": "cql_additional_tests.py::TestCQL::test_cql_timeout_parameter",
+          "coverage": "partial",
+          "note": "Gating, 3 nodes, RF=3, full scan with USING TIMEOUT 0ms, expects ReadTimeout; doesn't set the config options."
+        },
+        {
+          "path": "test/boost/auth_test.cc::test_alter_with_timeouts",
+          "coverage": "partial",
+          "note": "Reads by partition key with a service level timeout of 0, single node; doesn't set the config options."
         }
       ],
       "decision": "RED",
-      "reason": "Cassandra-only origin (CASSANDRA-7392); scylla variant is 'timeout=0 on all nodes -> read fails', same as cqlpy test_using_timeout::test_per_query_timeout_effective; remote-key selection is moot because the coordinator itself has timeout 0. 26s avg. Bug: node1.start(join_ring=False) is a no-op: scylla-ccm ScyllaNode.start (ccmlib/scylla_node.py:670) accepts join_ring but never passes it to scylla, so node1 owns tokens (402b4b5ee7 works around it). Note: Cassandra-only branches are dead code under scylla (jvm_args -Dcassandra.test.read_iteration_delay_ms, read_request_timeout_in_ms=1000, watch_log_for('Some operations timed out'), unused mark). Note: assert_unavailable (tools/assertions.py:85) accepts Unavailable/ReadTimeout/ReadFailure/WriteTimeout/WriteFailure (+NoHostAvailable/ConnectionShutdown via 66c6765954) -> passes on almost any failure, not specifically a timeout. Note: wait_reconnection (tools/session.py:9) silently returns after 5 failed attempts (only logs a warning).",
+      "reason": "Cassandra-only origin (CASSANDRA-7392); scylla variant is 'timeout=0 on all nodes -> read fails', same as cqlpy test_using_timeout::test_per_query_timeout_effective; remote-key selection is moot because the coordinator itself has timeout 0. 26s avg. Bug: node1.start(join_ring=False) is a no-op: scylla-ccm ScyllaNode.start (ccmlib/scylla_node.py:655) accepts join_ring but never passes it to scylla, so node1 owns tokens (402b4b5ee7 works around it by picking keys owned by node2). Note: Cassandra-only branches are dead code under scylla (jvm_args -Dcassandra.test.read_iteration_delay_ms, read_request_timeout_in_ms=1000, watch_log_for('Some operations timed out'), unused mark). Note: assert_unavailable (tools/assertions.py:85) accepts Unavailable/ReadTimeout/ReadFailure/WriteTimeout/WriteFailure -> passes on almost any failure, not specifically a timeout. Note: wait_reconnection (tools/session.py:9) silently returns after 5 failed attempts (only logs a warning).",
       "issues": [
         {
           "kind": "bug",
           "tag": "wrong-scenario",
-          "ref": "ccmlib/scylla_node.py:670",
+          "ref": "ccmlib/scylla_node.py:655",
           "text": "node1.start(join_ring=False) is a no-op in scylla-ccm, so node1 owns tokens; not a pure coordinator."
         },
         {
@@ -130,7 +145,7 @@
           "kind": "note",
           "tag": "limited-check",
           "ref": "tools/assertions.py:85",
-          "text": "assert_unavailable accepts almost any failure (Unavailable/ReadTimeout/.../NoHostAvailable), not specifically a timeout."
+          "text": "assert_unavailable accepts almost any failure (Unavailable/ReadTimeout/ReadFailure/...), not specifically a timeout."
         },
         {
           "kind": "note",
@@ -240,15 +255,20 @@
           "path": "test/cqlpy/test_using_timeout.py::test_per_query_timeout_effective",
           "coverage": "partial",
           "note": "read with 0 timeout (USING TIMEOUT 0ms) -> ReadTimeout; same coordinator deadline path, per-query instead of config option"
+        },
+        {
+          "path": "test/cqlpy/test_dtest.py::test_local_query_times_out",
+          "coverage": "partial",
+          "note": "Same two options at 0, full scan of a table (range timeout), single node; no view, no read by partition key."
         }
       ],
       "decision": "RED",
-      "reason": "Cassandra-only origin (CASSANDRA-7392); scylla variant is just 'coordinator timeout=0 -> read fails', covered by cqlpy test_using_timeout::test_per_query_timeout_effective; MV-specific behavior not asserted. Bug: node1.start(join_ring=False) is a no-op: scylla-ccm ScyllaNode.start (ccmlib/scylla_node.py:670) accepts join_ring but never passes it to scylla, so node1 owns tokens (402b4b5ee7 works around it). Note: query 'col = 50' targets a nonexistent MV partition (col in 0..4). Note: Cassandra-only branches are dead code under scylla (jvm_args -Dcassandra.test.read_iteration_delay_ms, read_request_timeout_in_ms=1000, watch_log_for('Some operations timed out'), unused mark). Note: assert_unavailable (tools/assertions.py:85) accepts Unavailable/ReadTimeout/ReadFailure/WriteTimeout/WriteFailure (+NoHostAvailable/ConnectionShutdown via 66c6765954) -> passes on almost any failure, not specifically a timeout.",
+      "reason": "Cassandra-only origin (CASSANDRA-7392); scylla variant is just 'coordinator timeout=0 -> read fails', covered by cqlpy test_using_timeout::test_per_query_timeout_effective; MV-specific behavior not asserted. Bug: node1.start(join_ring=False) is a no-op: scylla-ccm ScyllaNode.start (ccmlib/scylla_node.py:655) accepts join_ring but never passes it to scylla, so node1 owns tokens. Note: query 'col = 50' targets a nonexistent MV partition (col in 0..4). Note: Cassandra-only branches are dead code under scylla (jvm_args -Dcassandra.test.read_iteration_delay_ms, read_request_timeout_in_ms=1000, watch_log_for('Some operations timed out'), unused mark). Note: assert_unavailable (tools/assertions.py:85) accepts Unavailable/ReadTimeout/ReadFailure/WriteTimeout/WriteFailure (+NoHostAvailable/ConnectionShutdown via 66c6765954) -> passes on almost any failure, not specifically a timeout.",
       "issues": [
         {
           "kind": "bug",
           "tag": "wrong-scenario",
-          "ref": "ccmlib/scylla_node.py:670",
+          "ref": "ccmlib/scylla_node.py:655",
           "text": "node1.start(join_ring=False) is a no-op in scylla-ccm, so node1 owns tokens; not a pure coordinator."
         },
         {
@@ -1256,7 +1276,7 @@
         "9ffd273f04490f817ee5b523207d7c2b46be4603": "formatting (ruff format).",
         "189f0753f9cf8bd6ad71a5a3dde8c9d1a02cd904": "Class renamed TruncateTester -> TestTruncate (was not collected by pytest before); assertLessEqual -> assert.",
         "dbcbb2132174364fe39264e8dc4d87b0949d3dd7": "formatting (nose -> pytest migration).",
-        "29646f195624980c81c821eb902eb3b9f7f41070": "formatting (py3).",
+        "29646f195624980c81c821eb902eb3b9f7f41070": "py3 port; broke the final check: first < second (truncation times) became len(first) <= len(second).",
         "59df08791ce3076fd8384cbaf3dbe3ee371ed4c5": "Origin: test added.",
         "0393a35bdb2c931325a55d7dad3e855048c19cc8": "file-level (PR #7605): insert_data() writes at QUORUM instead of default CL=ONE; fixes DTEST-319 flake (QUORUM read-back saw 29/30 rows).",
         "db9766fad4884eb78a9d2507d59309366d3132f0": "file-level: create_schema() SimpleStrategy -> NetworkTopologyStrategy."
@@ -1282,10 +1302,20 @@
           "path": "cql_tests.py::TestTruncate::test_truncate_before_restart",
           "coverage": "partial",
           "note": "Same setup and same validation of first truncate."
+        },
+        {
+          "path": "cql_tests.py::TestTruncate::test_truncate_after_restart",
+          "coverage": "partial",
+          "note": "Truncates the same table three times, with data each time, on 2 nodes with RF=1; never reads system.truncated."
+        },
+        {
+          "path": "test/cluster/test_strong_consistency.py::test_truncate_twice_survives_replay",
+          "coverage": "partial",
+          "note": "Second truncate must write a newer truncate record, but in the raft groups' records of a strongly consistent table, one node; not system.truncated."
         }
       ],
-      "decision": "RED",
-      "reason": "Only unique part (second truncate updates the record) is not asserted: final check len(truncated_time_per_node) <= len(sec_truncated_time_per_node) (cql_tests.py:~697) compares per-node list lengths (always 3 == 3), a no-op; the rest is a strict subset of test_truncate_before_restart plus scylla truncate tests (database_test.cc::test_truncate_saves_replay_position, cqlpy truncate_test.py). Bug: no-op final assert. Note: second truncate runs on an already-empty table (no re-insert), so 'no data left' is trivial. Note: first-row-only system.truncated helper (tools/data.py:320). Note: system.local truncated_at check trivially true.",
+      "decision": "YELLOW",
+      "reason": "Kept in scylla-dtest#8115: removing it would leave a gap: only this test is meant to check that a second TRUNCATE updates system.truncated for a regular table, and it is the only TRUNCATE of an already empty table on 3 nodes with RF=3. #8115 fixes it instead (compares the truncation times again, per node). Bug: final check len(truncated_time_per_node) <= len(sec_truncated_time_per_node) (cql_tests.py:447) compares per-node list lengths (always 3 == 3), a no-op since 29646f195 (py3 port, 2019); the times were compared before. The rest is covered by test_truncate_before_restart (truncates once) plus scylla truncate tests (database_test.cc::test_truncate_saves_replay_position, cqlpy truncate_test.py). Note: second truncate runs on an already-empty table (no re-insert), so 'no data left' is trivial. Note: first-row-only system.truncated helper (tools/data.py:320). Note: system.local truncated_at check trivially true.",
       "issues": [
         {
           "kind": "bug",
@@ -1312,7 +1342,11 @@
           "text": "system.local truncated_at == [[None]] check trivially true; nothing in scylla writes it."
         }
       ],
-      "jira": "DTEST-592"
+      "jira": "DTEST-592",
+      "kept": {
+        "pr": 8115,
+        "gap": true
+      }
     }
   }
 }
