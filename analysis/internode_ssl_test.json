@@ -30,7 +30,7 @@
         {
           "path": "test/cluster/test_tls.py::test_upgrade_to_ssl",
           "coverage": "partial",
-          "note": "3 racks, rolling none->transitional->all with background writes + count check; default compression none"
+          "note": "3 racks, rolling restart none->transitional->all + port check; no writes (background writer never runs); default compression none"
         },
         {
           "path": "scylla-dtest native_transport_ssl_test.py::TestServerEncryption::test_server_encryption_and_restart_node",
@@ -39,7 +39,7 @@
         }
       ],
       "decision": "YELLOW",
-      "reason": "Encryption=all with data flow covered by test/cluster/test_tls.py::test_upgrade_to_ssl and native_transport_ssl_test TestServerEncryption; only unique bit is compression=all over TLS. Note: only asserts putget succeeds (QUORUM write+read); never checks which connections are actually encrypted/compressed. Note: helper ignore_log_patterns 'storage_service -.*fail to update tokens for' / 'fail to update schema_version for' (internode_ssl_test.py:76-77) are dead - messages removed from scylla in 50da142e77 (storage_service: remove unused handle_state_* functions).",
+      "reason": "Encryption=all with data flow covered by native_transport_ssl_test TestServerEncryption (2 nodes, RF=1); test/cluster/test_tls.py::test_upgrade_to_ssl only restarts into it, without writes; only unique bit is compression=all over TLS. Note: only asserts putget succeeds (QUORUM write+read); never checks which connections are actually encrypted/compressed. Note: helper ignore_log_patterns 'storage_service -.*fail to update tokens for' / 'fail to update schema_version for' (internode_ssl_test.py:76-77) are dead - messages removed from scylla in 50da142e77 (storage_service: remove unused handle_state_* functions).",
       "issues": [
         {
           "kind": "note",
@@ -56,7 +56,7 @@
       ]
     },
     "TestInternodeSSL::test_putget_with_internode_ssl_without_compression": {
-      "description": "Same putget scenario but internode_compression='none' AND internode_encryption='none' - i.e. no TLS at all despite name/docstring ('with internode ssl enabled'). Certificates are configured but unused. Effectively a plain 4-node putget with default settings.",
+      "description": "Same putget scenario but internode_compression='none' AND internode_encryption='none' - i.e. no TLS at all despite name/docstring ('with internode ssl enabled'). Certificates are configured but unused. Effectively a plain putget on 4 nodes (2 racks x 2), RF=2.",
       "origin": {
         "sha": "53e961870d",
         "date": "2015-08-04",
@@ -80,22 +80,27 @@
         {
           "path": "putget_test.py::TestPutGet::test_putget",
           "coverage": "full",
-          "note": "same putget helper on default cluster; kept as the plain putget baseline (removal branch remove-putget-covered dropped it, DTEST-1030 Won't Fix)"
+          "note": "same putget helper, no TLS or compression; 3 nodes, RF=3, no certificates (here 2 racks x 2 nodes, RF=2); kept as the plain putget baseline (removal branch remove-putget-covered dropped it, DTEST-1030 Won't Fix)"
         },
         {
           "path": "test/cluster/test_tls.py::test_upgrade_to_ssl",
-          "coverage": "full",
-          "note": "covers internode_encryption=none with writes and port check"
+          "coverage": "partial",
+          "note": "restarts into/out of internode_encryption=none and port check; no writes (background writer never runs)"
+        },
+        {
+          "path": "native_transport_ssl_test.py::TestServerEncryption::test_server_encryption_and_restart_node",
+          "coverage": "partial",
+          "note": "what the name promises: putget with SSL on, compression none; 2 nodes, RF=1, in gating. This test runs without SSL"
         }
       ],
       "decision": "RED",
-      "reason": "Bug: misnamed - since 5d720e4d47 uses internode_encryption='none' (internode_ssl_test.py:49), so no SSL; with compression none it is a default-config putget, fully covered by putget_test.py::test_putget and test/cluster/test_tls.py. Note: helper ignore_log_patterns 'storage_service -.*fail to update tokens for' / 'fail to update schema_version for' (internode_ssl_test.py:76-77) are dead - messages removed from scylla in 50da142e77 (storage_service: remove unused handle_state_* functions).",
+      "reason": "Bug: misnamed - since 5d720e4d47 uses internode_encryption='none' (internode_ssl_test.py:49), so no SSL; with compression none it is a plain putget, covered by putget_test.py::test_putget (3 nodes, RF=3; here 2 racks x 2 nodes, RF=2, with unused certificates). internode_encryption=none with certificates is the default of every scylla test/cluster test (test/pylib/scylla_server.py). SSL without compression, as named, is covered by native_transport_ssl_test.py::TestServerEncryption::test_server_encryption_and_restart_node. Note: helper ignore_log_patterns 'storage_service -.*fail to update tokens for' / 'fail to update schema_version for' (internode_ssl_test.py:76-77) are dead - messages removed from scylla in 50da142e77 (storage_service: remove unused handle_state_* functions).",
       "issues": [
         {
           "kind": "bug",
           "tag": "wrong-scenario",
           "ref": "internode_ssl_test.py:49",
-          "text": "Uses internode_encryption='none' since 5d720e4d47: no SSL despite name/docstring; plain default-config putget."
+          "text": "Uses internode_encryption='none' since 5d720e4d47: no SSL despite name/docstring; plain putget."
         },
         {
           "kind": "note",
@@ -136,10 +141,15 @@
           "path": "scylla-dtest internode_ssl_test.py::TestInternodeSSL::test_putget_with_internode_dc_ssl",
           "coverage": "partial",
           "note": "actually rack encryption too (bug), 2 DCs"
+        },
+        {
+          "path": "test/cluster/test_internode_compression.py::test_internode_encryption_listen_address_is_broadcast",
+          "coverage": "partial",
+          "note": "dc and rack params; checks which ports the connections use (no plaintext between DCs/racks); 4 nodes, CL=ALL writes but no putget, default internode_compression"
         }
       ],
       "decision": "YELLOW",
-      "reason": "No scylla test/ coverage for internode_encryption=rack (grep test/ only finds none/transitional/all/dc); overlaps with rack_ssl_with_dc_compression / dc_ssl in this file. Note: only asserts putget succeeds (QUORUM write+read); never checks which connections are actually encrypted/compressed. Note: helper ignore_log_patterns 'storage_service -.*fail to update tokens for' / 'fail to update schema_version for' (internode_ssl_test.py:76-77) are dead - messages removed from scylla in 50da142e77 (storage_service: remove unused handle_state_* functions).",
+      "reason": "internode_encryption=rack covered by test/cluster/test_internode_compression.py::test_internode_encryption_listen_address_is_broadcast (checks ports), but not with compression=all; overlaps with rack_ssl_with_dc_compression / dc_ssl in this file. Note: only asserts putget succeeds (QUORUM write+read); never checks which connections are actually encrypted/compressed. Note: helper ignore_log_patterns 'storage_service -.*fail to update tokens for' / 'fail to update schema_version for' (internode_ssl_test.py:76-77) are dead - messages removed from scylla in 50da142e77 (storage_service: remove unused handle_state_* functions).",
       "issues": [
         {
           "kind": "note",
@@ -188,10 +198,15 @@
           "path": "test/cluster/test_replace_with_encryption.py::test_replace_with_encryption",
           "coverage": "partial",
           "note": "2 DCs, server_encryption=dc, plus replace"
+        },
+        {
+          "path": "test/cluster/test_internode_compression.py::test_internode_encryption_listen_address_is_broadcast",
+          "coverage": "partial",
+          "note": "dc and rack params; checks which ports the connections use (no plaintext between DCs/racks); 4 nodes, CL=ALL writes but no putget, default internode_compression"
         }
       ],
       "decision": "RED",
-      "reason": "Bug: passes internode_encryption='rack' (internode_ssl_test.py:41) though name/docstring say 'dc' (since origin 084b6dbc35). As written duplicates test_putget_with_internode_rack_ssl_with_dc_compression (same rack/2-DC setup, only compression differs); intended dc mode already covered by test_putget_with_internode_ssl_with_dc_compression and test/cluster/test_replace_with_encryption.py. Remove (or fix to 'dc' if dc+compression=all combo wanted). Note: helper ignore_log_patterns 'storage_service -.*fail to update tokens for' / 'fail to update schema_version for' (internode_ssl_test.py:76-77) are dead - messages removed from scylla in 50da142e77 (storage_service: remove unused handle_state_* functions).",
+      "reason": "Bug: passes internode_encryption='rack' (internode_ssl_test.py:41) though name/docstring say 'dc' (since origin 084b6dbc35). As written duplicates test_putget_with_internode_rack_ssl_with_dc_compression (same rack/2-DC setup, only compression differs); intended dc mode already covered by test_putget_with_internode_ssl_with_dc_compression and test/cluster/test_internode_compression.py::test_internode_encryption_listen_address_is_broadcast (checks that TLS is used between DCs). Remove (or fix to 'dc' if dc+compression=all combo wanted). Note: helper ignore_log_patterns 'storage_service -.*fail to update tokens for' / 'fail to update schema_version for' (internode_ssl_test.py:76-77) are dead - messages removed from scylla in 50da142e77 (storage_service: remove unused handle_state_* functions).",
       "issues": [
         {
           "kind": "bug",
@@ -287,10 +302,15 @@
           "path": "scylla-dtest internode_ssl_test.py::TestInternodeSSL::test_putget_with_internode_rack_ssl",
           "coverage": "partial",
           "note": "rack encryption, 1 DC"
+        },
+        {
+          "path": "test/cluster/test_internode_compression.py::test_internode_encryption_listen_address_is_broadcast",
+          "coverage": "partial",
+          "note": "dc and rack params; checks which ports the connections use (no plaintext between DCs/racks); 4 nodes, CL=ALL writes but no putget, default internode_compression"
         }
       ],
       "decision": "YELLOW",
-      "reason": "Only scylla-wide coverage of rack encryption across DCs, but test_putget_with_internode_dc_ssl (buggy) runs the same setup; keep one of them. Note: only asserts putget succeeds (QUORUM write+read); never checks which connections are actually encrypted/compressed. Note: helper ignore_log_patterns 'storage_service -.*fail to update tokens for' / 'fail to update schema_version for' (internode_ssl_test.py:76-77) are dead - messages removed from scylla in 50da142e77 (storage_service: remove unused handle_state_* functions).",
+      "reason": "Rack encryption across DCs is covered by test/cluster/test_internode_compression.py::test_internode_encryption_listen_address_is_broadcast, but not with dc compression; test_putget_with_internode_dc_ssl (buggy) runs the same setup; keep one of them. Note: only asserts putget succeeds (QUORUM write+read); never checks which connections are actually encrypted/compressed. Note: helper ignore_log_patterns 'storage_service -.*fail to update tokens for' / 'fail to update schema_version for' (internode_ssl_test.py:76-77) are dead - messages removed from scylla in 50da142e77 (storage_service: remove unused handle_state_* functions).",
       "issues": [
         {
           "kind": "note",
