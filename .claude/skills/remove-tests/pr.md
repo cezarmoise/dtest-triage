@@ -103,6 +103,8 @@ has binary files).
      (dry run: `<key> CLOSE Won't Fix`), then the same with `--apply`. Blocked by permissions → ask
      the user in the pane to run it with `!`. Other keys (shared with tests still removed or outside the PR) stay
      open: `/weekly` closes them once the analysis is updated. Either way, the key leaves the body's `Closes:`.
+     Kept and fixed in the same PR: same Jira step, close Won't Fix (the issue is about removing the test); the note
+     says the PR fixes it. Don't leave it open until the merge.
    - Report it (step 6, `kept` with `gap`), plus a `followup`: what to add to scylla `test/` before the test can go.
    - The PR goes on with other tests and the kept test is in a touched file: add to its docstring why it stays (what
      only it checks, the bug it found), in its own commit: the cover letter isn't kept after the merge (#7843).
