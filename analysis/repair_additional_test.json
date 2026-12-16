@@ -20,17 +20,22 @@
       "duplicates": [
         {
           "path": "scylla-dtest repair_test.py::TestRepair::test_two_consecutive_repair",
-          "coverage": "full",
-          "note": "vnodes; first repair fixes missing rows, second repair asserts scylla_repair_tx_row_bytes == 0 (no streaming)."
+          "coverage": "partial",
+          "note": "vnodes; first repair fixes missing rows, second repair asserts scylla_repair_tx_row_bytes == 0 (no streaming). Same check, but being removed in scylla-dtest#8103, which cites this test as its coverage."
         },
         {
           "path": "scylla-dtest repair_additional_test.py::TestRepairAdditional::test_repair_disjoint_row_3nodes",
-          "coverage": "full",
-          "note": "Identical first phase (same helper _repair_disjoint_row_3nodes_test)."
+          "coverage": "partial",
+          "note": "Identical first phase (same helper _repair_disjoint_row_3nodes_test). No second repair."
+        },
+        {
+          "path": "test/cluster/test_logstor_repair.py::test_repair_same_token_missing_keys",
+          "coverage": "partial",
+          "note": "Second repair after a fixing one asserts tx_row_nr == rx_row_nr == 0, but tablets + logstor engine only; skipped in release."
         }
       ],
-      "decision": "RED",
-      "reason": "Slow (~86s) and redundant: phase 1 is exactly test_repair_disjoint_row_3nodes, phase 2 (second repair streams nothing) is covered by repair_test.py::test_two_consecutive_repair (both vnode-only). Note: relies on self.expected_tx_row_nr set as side effect in helper (repair_additional_test.py:2264).",
+      "decision": "YELLOW",
+      "reason": "Kept out of removal branch remove-repair-covered: removing it would leave a gap: no other test checks that a second repair of an already repaired vnode table syncs no rows. repair_test.py::test_two_consecutive_repair checks it too, but scylla-dtest#8103 removes it, citing this test as the coverage; scylla's test/cluster/test_logstor_repair.py checks it only for tablets with the logstor engine. Slow (~86s); phase 1 is exactly test_repair_disjoint_row_3nodes. Note: relies on self.expected_tx_row_nr set as side effect in helper (repair_additional_test.py:2264).",
       "issues": [
         {
           "kind": "note",
@@ -39,7 +44,11 @@
           "text": "Relies on self.expected_tx_row_nr set as side effect in helper."
         }
       ],
-      "jira": "DTEST-885"
+      "jira": "DTEST-885",
+      "kept": {
+        "pr": null,
+        "gap": true
+      }
     },
     "TestRepairAdditional::test_postpone_reshape_sstables_created_by_repair": {
       "description": "2-node RF=2 cluster, 10000 rows; delete node1 sstables, restart node1, repair from node2 (checks repair/off-strategy updater log lines), restart node1 and assert 'Starting off-strategy compaction for ks.cf' and a 'Reshape ks.cf' compaction appear on boot, then row count 10000 at QUORUM. Guards scylla b6828e899a (reshape of repair-created sstables postponed to off-strategy so boot is not blocked).",
