@@ -1,6 +1,6 @@
 {
   "file": "manager_backup_tests.py",
-  "analyzed_at": "2026-12-08",
+  "analyzed_at": "2026-12-16",
   "scylla_rev": "964e5bbeb4",
   "dtest_rev": "72abf4e02519eaee457ad7da4b85115c8f211a95",
   "tests": {
@@ -503,9 +503,9 @@
           "note": "asserts no snapshots left after backup; no user snapshot present"
         },
         {
-          "path": "backup_restore_tests.py::TestBackupRestore::test_clearsnapshot_options",
+          "path": "test/cqlpy/test_snapshot.py::test_snapshot_delete_by_tag_and_keyspace",
           "coverage": "partial",
-          "note": "nodetool clearsnapshot by tag/keyspace"
+          "note": "translated from dtest test_clearsnapshot_options (d7375b028, #7713): REST delete snapshot by tag / by keyspace leaves the other snapshots' files unchanged; single node, no Manager, no user vs sm_ tag"
         }
       ],
       "decision": "YELLOW",
@@ -707,11 +707,6 @@
       "relevance": "Only Scylla Manager validation: targetFromProperties (scylla-manager pkg/service/backup/service.go:166-172) reads the DC map through the agent (scylla REST /storage_service/host_id + datacenter lookups), then dcfilter.Apply fails with 'no matching DCs found' before any location check or native validation, so both backend and method params are inert. Builds a 4-node 2-DC cluster with data for an argument error (~186s x 4 params per job). Live in Manager.",
       "duplicates": [
         {
-          "path": "manager_backup_tests.py::TestScyllaMgmtBackup::test_backup_nonexistent_datacenter",
-          "coverage": "partial",
-          "note": "same helper and dcfilter.Apply no-match error, literal pattern (also RED)"
-        },
-        {
           "path": "scylla-manager@9ef99661c pkg/service/backup/service_backup_integration_test.go::TestGetTargetErrorIntegration",
           "coverage": "partial",
           "note": "'invalid dc filter' no-match error, literal pattern only"
@@ -722,8 +717,8 @@
           "note": "glob include/exclude matching used by dcfilter.Apply, unit-tested"
         }
       ],
-      "decision": "RED",
-      "reason": "scylla-manager covers it jointly: TestGetTargetErrorIntegration asserts the 'no matching DCs found' error against a real cluster and inexlist_test::TestInExListFilter unit-tests the glob matching dcfilter.Apply uses; the dtest adds only the pattern string. Manager-only, ~186s x 4 inert params per job. Note: backend/method params inert; misleading log text; obsolete read_repair options; stale #26570 comment.",
+      "decision": "YELLOW",
+      "reason": "Now the only dtest sending `--dc` to `sctool backup` and the last end-to-end check of the 'no matching DCs' error: the literal test_backup_nonexistent_datacenter was removed in dcd2eb3c1c (#7842) on the premise that this glob variant stays (commit message; #7842 body: 'Kept: the _glob variants'). scylla-manager TestGetTargetErrorIntegration and inexlist_test::TestInExListFilter cover the service logic but call service methods, not sctool (#7842). Manager-only, ~186s x 4 inert params per job. Note: backend/method params inert; misleading log text; obsolete read_repair options; stale #26570 comment.",
       "issues": [
         {
           "kind": "note",
@@ -843,11 +838,6 @@
       "relevance": "Only Scylla Manager validation: targetFromProperties (scylla-manager@9ef99661c pkg/service/backup/service.go:152-245) reads the DC map, pings nodes, checks the location via agent rclone (:183) and, for native, the nodes' object_storage_endpoints (:193) before the keyspace filter runs; toTarget then fails with 'no keyspace matched criteria' because only system_schema would be backed up (model.go:467-474). Scylla is reached only through REST reads (datacenters, keyspaces, tables, node config); no snapshot or upload happens, so backend/method are exercised but can't change the asserted error. Builds a 2-node cluster with data for a glob that matches nothing (~80s x 4 params per job). Live in Manager.",
       "duplicates": [
         {
-          "path": "manager_backup_tests.py::TestScyllaMgmtBackup::test_backup_nonexistent_keyspace",
-          "coverage": "partial",
-          "note": "same helper and error, literal pattern (also RED)"
-        },
-        {
           "path": "scylla-manager@9ef99661c pkg/service/backup/service_backup_integration_test.go::TestGetTargetErrorIntegration",
           "coverage": "partial",
           "note": "'invalid keyspace filter' no-match error against a real cluster, literal pattern only"
@@ -858,8 +848,8 @@
           "note": "glob include/exclude matching used by ksfilter, incl. patterns matching nothing, unit-tested"
         }
       ],
-      "decision": "RED",
-      "reason": "scylla-manager covers it jointly: TestGetTargetErrorIntegration asserts the 'no keyspace matched criteria' error against a real cluster and inexlist_test::TestInExListFilter unit-tests the glob matching ksfilter uses; the dtest adds only the pattern string. Manager-only, no snapshot/upload, ~80s x 4 params per job. Note: backend/method don't change the asserted error; obsolete read_repair options; stale #26570 comment.",
+      "decision": "YELLOW",
+      "reason": "Now the last dtest checking the 'no keyspace matched' error through sctool: the literal test_backup_nonexistent_keyspace was removed in cfa251c59f (#7842) on the premise that this glob variant stays (commit message; #7842 body: 'Kept: the _glob variants'). `sctool backup --keyspace` and positive globs stay covered by other dtests (test_backup_a_single_keyspace_and_glob_pattern); scylla-manager TestGetTargetErrorIntegration and inexlist_test::TestInExListFilter cover the no-match logic at service level only (#7842). Manager-only, no snapshot/upload, ~80s x 4 params per job. Note: backend/method don't change the asserted error; obsolete read_repair options; stale #26570 comment.",
       "issues": [
         {
           "kind": "note",
@@ -2479,11 +2469,6 @@
           "path": "scylla-manager@9ef99661c pkg/service/backup/service_backup_integration_test.go::TestValidateIntegration",
           "coverage": "partial",
           "note": "tampered manifest referencing 2 files absent from the bucket -> MissingFiles 2 and a 'broken snapshots' error; alien-node manifest -> MissingFiles >= 9; real cluster, provider from the CI matrix incl. gcs; manager CI (integration-tests-*.yaml) runs it on vnodes and tablets clusters, s3/gcs, native/rclone, no skip; service-level, not end-to-end via sctool"
-        },
-        {
-          "path": "manager_backup_tests.py::TestScyllaMgmtBackup::test_backup_validate_delete_orphaned_files",
-          "coverage": "partial",
-          "note": "same validate task, orphaned-file case (RED)"
         },
         {
           "path": "manager_restore_tests.py::TestScyllaMgmtRestore::test_restore_after_deleting_file_from_s3",
