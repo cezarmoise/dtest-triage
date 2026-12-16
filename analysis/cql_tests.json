@@ -559,17 +559,17 @@
         "9ffd273f04": "formatting (autopep8->ruff format, tree-wide)",
         "d26a91ee36": "nodes=4 -> 3-rack topology for RF=3 (rack-valid RF)"
       },
-      "relevance": "Live: reverse reads with IN on clustering key over sstables. But #6171 needs many rows/promoted index; 26 rows (~26KB) is below column_index_size (64KB), so the buggy read-range path is likely not exercised.",
+      "relevance": "Live: reverse reads with IN on a frozen collection clustering key over sstables. Reaches the #6171 promoted-index path: column_index_size_in_kb defaults to 1 since scylladb bd15f2d06c (conf/scylla.yaml since 5687a4840d; 64 before), so ~1KB rows get a promoted index.",
       "duplicates": [
         {
           "path": "test/cqlpy/test_cql_query.py::test_reversed_slice_with_many_clustering_ranges",
-          "coverage": "full",
-          "note": "exact #6171 reproducer (10K rows, flush, IN ORDER BY DESC BYPASS CACHE)"
+          "coverage": "partial",
+          "note": "same #6171 read shape (10K rows, flush, IN ORDER BY DESC BYPASS CACHE), but an int clustering key and one node: no frozen collection key"
         },
         {
           "path": "test/cqlpy/test_frozen_collection.py::test_clustering_key_reverse_frozen_list",
           "coverage": "partial",
-          "note": "reversed order with frozen<list> clustering key"
+          "note": "frozen<list<int>> clustering key, DESC table read in its native order, no IN, no flush"
         },
         {
           "path": "cql_tests.py::TestMiscellaneousCQL::test_reverse_query",
@@ -577,17 +577,21 @@
           "note": "same dtest scenario with int cks"
         }
       ],
-      "decision": "RED",
-      "reason": "#6171 fully covered by test/cqlpy/test_cql_query.py::test_reversed_slice_with_many_clustering_ranges; this variant uses only 26 small rows so likely doesn't even reach the buggy path; frozen-list reverse covered by test_frozen_collection.py. 21s for a 4-node cluster with no distributed aspect.",
+      "decision": "YELLOW",
+      "reason": "Kept in scylla-dtest#8113: removing it would leave a gap: only this test always reads a frozen collection clustering key from flushed sstables in reverse (IN + ORDER BY DESC, with and without BYPASS CACHE). The #6171 reproducer, test/cqlpy/test_cql_query.py::test_reversed_slice_with_many_clustering_ranges, has an int key; cqlpy tests that read such a key in reverse (frozen_collections_test.py::testNestedClusteringKeyUsage) don't flush; boost test_sstable_reversing_reader_random_schema has such a key only when the random schema picks one. 21s for a 4-node cluster with no distributed aspect. Note: selects only v, identical in all rows: missing rows are caught, wrong rows or order are not.",
       "issues": [
         {
-          "kind": "bug",
-          "tag": "wrong-scenario",
-          "ref": "cql_tests.py:187",
-          "text": "26 small rows (~26KB < column_index_size) likely never reach the #6171 promoted-index read-range path."
+          "kind": "note",
+          "tag": "limited-check",
+          "ref": "cql_tests.py:211",
+          "text": "All rows hold the same v and only v is selected: missing rows are caught, wrong order or wrong rows are not."
         }
       ],
-      "jira": "DTEST-582"
+      "jira": "DTEST-582",
+      "kept": {
+        "pr": 8113,
+        "gap": true
+      }
     },
     "TestMiscellaneousCQL::test_reverse_query_table_desc": {
       "description": "4 nodes (3 racks), RF=3. Table WITH CLUSTERING ORDER BY (ck DESC, ck1 DESC), 10000 rows of ~1KB, flushed, count checked. Intended to read IN on both cks ORDER BY DESC with/without BYPASS CACHE (scylladb#6171), but the IN list is empty so the query is `ck in () and ck1 in ()` and expected result is [].",
@@ -619,13 +623,19 @@
         }
       ],
       "decision": "RED",
-      "reason": "Bug: cql_tests.py:244 `in_list = [i for i in range(10000, 0, 1000)]` is always empty (step positive, start>stop) since origin 962102d7c8 -> query is `IN ()` and expected [] -> test asserts nothing about reverse reads. #6171 fully covered by test/cqlpy/test_cql_query.py::test_reversed_slice_with_many_clustering_ranges. 28s wasted on 10000 sequential inserts.",
+      "reason": "Bug: cql_tests.py:244 `in_list = [i for i in range(10000, 0, 1000)]` is always empty (step positive, start>stop) since origin 962102d7c8 -> query is `IN ()` and expected [] -> test asserts nothing about reverse reads. Bug: ORDER BY ck DESC, ck1 DESC is this table's native order, so even a fixed in_list would be read forward. #6171 fully covered by test/cqlpy/test_cql_query.py::test_reversed_slice_with_many_clustering_ranges. 28s wasted on 10000 sequential inserts.",
       "issues": [
         {
           "kind": "bug",
           "tag": "cant-fail",
           "ref": "cql_tests.py:244",
           "text": "in_list = range(10000, 0, 1000) is always empty; query is IN () expecting [], nothing about reverse reads asserted."
+        },
+        {
+          "kind": "bug",
+          "tag": "wrong-scenario",
+          "ref": "cql_tests.py:248",
+          "text": "ORDER BY ck DESC, ck1 DESC is the native order of this DESC table: a forward read, even with a fixed in_list."
         }
       ],
       "jira": "DTEST-583"
