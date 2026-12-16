@@ -37,7 +37,7 @@ from gen_data import DTEST_PATH, LOG_FMT, REV, ROOT, PRs, classes, git, locate, 
 SCYLLA = Path("~/github/scylladb").expanduser()
 SCYLLA_REV = "upstream/master"
 FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef)
-SETUP = {"setUp", "tearDown", "setup_method", "teardown_method", "setup_class", "teardown_class"}
+SETUP = {"__init__", "__enter__", "__exit__", "setUp", "tearDown", "setup_method", "teardown_method", "setup_class", "teardown_class"}
 IDENT = re.compile(r"[A-Za-z_]\w*\Z")
 ISSUE = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/(?:issues|pull)/(\d+)|(?<![\w#])(?:([\w.-]+/[\w.-]+)|([\w.-]+))?#(\d+)")
 warnings.filterwarnings("ignore", category=SyntaxWarning)  # invalid escapes in old dtest code
@@ -112,7 +112,7 @@ def refs(path, q):
 
 
 def implicit(node):
-    """Runs without being referenced: setup/teardown methods, autouse fixtures."""
+    """Runs without being referenced: constructors, context managers, setup/teardown methods, autouse fixtures."""
     return isinstance(node, FUNCS) and (node.name in SETUP or any(
         isinstance(k, ast.keyword) and k.arg == "autouse" for d in node.decorator_list for k in ast.walk(d)))
 
