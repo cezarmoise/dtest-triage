@@ -398,6 +398,11 @@
           "path": "test/cqlpy/test_cql_query.py::test_reversed_slice_with_many_clustering_ranges",
           "coverage": "full",
           "note": "exact #6171 reproducer: 10K rows, flush, IN on ck ORDER BY DESC BYPASS CACHE + wide reversed range (originally boost cql_query_test added by fix 791acc7f38)"
+        },
+        {
+          "path": "test/cqlpy/test_clustering_order.py::test_reversed_selects_single_partition",
+          "coverage": "partial",
+          "note": "IN on both clustering columns, ORDER BY DESC, without BYPASS CACHE (with it: the _bypass_cache twin); small partition"
         }
       ],
       "decision": "RED",
@@ -675,16 +680,36 @@
         {
           "path": "test/cqlpy/test_keyspace.py",
           "coverage": "full",
-          "note": "create/use/drop keyspace, many alter variants; cqlpy runs in every mode incl. release. Create/use/drop are plain DDL (same path on tablets); the vnode-only ALTER (dtest requires !tablets) is covered on vnodes by test_alter_keyspace_nts_no_options and test_cql_query.py::test_rf_expand (SimpleStrategy -> NTS, tablets = {'enabled': false})"
+          "note": "create/drop keyspace, many alter variants (USE: the two tests below); cqlpy runs in every mode incl. release. Create/drop are plain DDL (same path on tablets); the vnode-only ALTER (dtest requires !tablets) is covered on vnodes by test_alter_keyspace_nts_no_options and test_cql_query.py::test_rf_expand (SimpleStrategy -> NTS, tablets = {'enabled': false})"
         },
         {
-          "path": "test/cqlpy/cassandra_tests/validation/operations/use_test.py",
+          "path": "test/cqlpy/test_use.py::test_create_table_use_keyspace",
           "coverage": "partial",
           "note": "USE"
+        },
+        {
+          "path": "test/cqlpy/test_missing_table.py::test_use_missing_keyspace",
+          "coverage": "partial",
+          "note": "USE of a missing keyspace -> InvalidRequest"
+        },
+        {
+          "path": "test/cluster/test_multidc.py::test_warn_create_and_alter_rf_rack_invalid_ks",
+          "coverage": "partial",
+          "note": "vnodes NTS keyspaces ALTERed on 2 DCs, new RF for dc1 or dc2; no switch from SimpleStrategy"
+        },
+        {
+          "path": "replication_test.py::TestRFAutoExpand::test_rf_expand_on_switch",
+          "coverage": "partial",
+          "note": "SimpleStrategy -> NTS on 3 DCs, vnodes, checks the replication; same no-tablets gating job; names only the coordinator's DC"
+        },
+        {
+          "path": "test/cluster/test_audit.py::test_audit_type_none_standalone",
+          "coverage": "partial",
+          "note": "same CREATE/USE/ALTER/DROP statements on vnodes, but one node and one DC"
         }
       ],
       "decision": "RED",
-      "reason": "Plain CREATE/USE/ALTER/DROP KEYSPACE covered by test/cqlpy/test_keyspace.py + test_cql_query.py::test_rf_expand; only extra is a 2-DC GPFS cluster that asserts nothing beyond no error. Note: cql_tests.py:92-101 retry loop has no else/raise -> if ALTER keeps failing after 60s it spins forever (busy loop, no sleep). Note: class marked single_node but test starts 2 nodes; runs only in consistent-topology job (skipped with tablets).",
+      "reason": "Plain CREATE/USE/ALTER/DROP KEYSPACE covered by test/cqlpy/test_keyspace.py, test_use.py, test_missing_table.py + test_cql_query.py::test_rf_expand; only extra is a 2-DC GPFS cluster that asserts nothing beyond no error. a190166c78 (#7713) kept it on purpose 'since it needs two data centers', but the second DC came with 3b44ced1bd only because the ALTER names dc1 and scylla began rejecting unknown DC names (scylladb b6fb5ee912); multi-DC vnodes ALTER is covered by test/cluster/test_multidc.py::test_warn_create_and_alter_rf_rack_invalid_ks and dtest replication_test.py::TestRFAutoExpand::test_rf_expand_on_switch. Note: cql_tests.py:92-101 retry loop has no else/raise -> if ALTER keeps failing after 60s it spins forever (busy loop, no sleep). Note: class marked single_node but test starts 2 nodes; runs only in consistent-topology job (skipped with tablets).",
       "issues": [
         {
           "kind": "note",
@@ -1062,9 +1087,14 @@
           "note": "test_allow_filtering_pk_ck, _clustering_column, _multiple_regular, _limit, _with_in_on_regular_column etc."
         },
         {
-          "path": "test/cqlpy/test_filtering.py",
+          "path": "test/cqlpy/cassandra_tests/validation/operations/select_test.py::testFilteringWithoutIndices",
           "coverage": "partial",
-          "note": "filtering semantics/regressions"
+          "note": "closest test: = on regular columns, also with the full primary key, > on a regular column; one node, no LIMIT"
+        },
+        {
+          "path": "test/cqlpy/test_filtering.py::test_filtering_with_in_relation",
+          "coverage": "partial",
+          "note": "IN on the clustering column alone; one node"
         },
         {
           "path": "test/cqlpy/test_allow_filtering.py",
@@ -1072,13 +1102,13 @@
           "note": "ALLOW FILTERING requirement checks"
         },
         {
-          "path": "paging_test.py::TestPagingWithModifiers::test_with_allow_filtering (dtest)",
+          "path": "paging_test.py::TestPagingWithIndexingAndAggregation::test_filter_non_indexed_column",
           "coverage": "partial",
-          "note": "multi-node filtering with paging"
+          "note": "multi-node filtering on a regular column (3 nodes, RF=3), aggregates only"
         }
       ],
       "decision": "RED",
-      "reason": "Filtering semantics (pk/ck/regular restrictions, IN, LIMIT) fully covered by test/boost/filtering_test.cc and cqlpy test_filtering.py; 2-node RF=1 adds nothing specific (multi-node filtering also in dtest paging_test.py). Note: misplaced in TestTruncate (unrelated to truncate); random data with count-only assertions (q2-q4 check len, not rows); had 2 flakiness fixes (ae9804dff3, 96433bbd55).",
+      "reason": "Filtering semantics (pk/ck/regular restrictions, IN, LIMIT) fully covered by test/boost/filtering_test.cc and cqlpy select_test.py::testFilteringWithoutIndices, test_filtering.py; 2-node RF=1 adds nothing specific (multi-node filtering on a regular column also in dtest paging_test.py::TestPagingWithIndexingAndAggregation::test_filter_non_indexed_column). Note: misplaced in TestTruncate (unrelated to truncate); random data with count-only assertions (q2-q4 check len, not rows); had 2 flakiness fixes (ae9804dff3, 96433bbd55). Note: docstring lists != and <, never run.",
       "issues": [
         {
           "kind": "note",
@@ -1091,6 +1121,12 @@
           "tag": "limited-check",
           "ref": "cql_tests.py:473",
           "text": "Random data with count-only assertions for q2-q4 (len, not rows)."
+        },
+        {
+          "kind": "note",
+          "tag": "stale-comment",
+          "ref": "cql_tests.py:473",
+          "text": "Docstring lists != and <, but the test only runs =, >, IN and LIMIT."
         }
       ],
       "jira": "DTEST-591"
