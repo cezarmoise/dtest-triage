@@ -76,6 +76,8 @@ def locate(path, cls, func, rev=REV, anywhere=True):
     raise KeyError((path, cls, func))
 
 
+# analysis `duplicates.path` naming a dtest test: (path without .py, Class::test)
+DTEST_PATH = re.compile(r"(?:(?:scylla-)?dtest(?::|\s)\s*)?(?!test/)([\w/]+)\.py::(\w+::\w+)(?:\s*\(dtest\))?")
 REF = re.compile(r"(?<![\w/.-])((?:[\w-]+/)*[\w-]+\.py):(\d+(?:-\d+)?(?:, ?\d+(?:-\d+)?)*)")
 
 

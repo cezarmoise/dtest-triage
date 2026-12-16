@@ -17,6 +17,7 @@ Output: header `# dtest_rev <sha> scylla_rev <sha>`, then `<module> <Class::test
   ISSUE    issue of an `open-issue` note is closed; detail = issues
   PORTED   scylla commit mentioning dtest adds a same-named test, or names the module and the test;
            detail = sha path::test. Key `*`: names the module but none of its tests.
+  DUPGONE  a dtest test in its `duplicates` existed at dtest_rev and is gone (deleted or moved); detail = paths
 """
 import ast
 import copy
@@ -31,7 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from pathlib import Path
 
-from gen_data import LOG_FMT, REV, ROOT, PRs, classes, git, locate, parse_log
+from gen_data import DTEST_PATH, LOG_FMT, REV, ROOT, PRs, classes, git, locate, parse_log
 
 SCYLLA = Path("~/github/scylladb").expanduser()
 SCYLLA_REV = "upstream/master"
@@ -299,6 +300,9 @@ def triggers(mod, a, closed):
         hits += [f"{sha[:10]} (names {func})" for sha, words in named.items() if func in words]
         if hits:
             yield key, "PORTED", ",".join(dict.fromkeys(hits))
+        dups = [(d["path"], f"{m[1]}.py", *m[2].split("::")) for d in t["duplicates"] if (m := DTEST_PATH.fullmatch(d["path"]))]
+        if lost := [p for p, *test in dups if find(*test, base) and not find(*test, REV)]:
+            yield key, "DUPGONE", ",".join(dict.fromkeys(lost))
 
 
 def main():

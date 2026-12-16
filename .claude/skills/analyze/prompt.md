@@ -119,6 +119,11 @@ entries were checked at.
   The `open-issue` note must not stay: retag it (`stale-mark`, `stale-comment`, `dead-code`, ...) or drop it.
 - PORTED: read the scylla commit (`git -C ~/github/scylladb show <sha>`); update `duplicates`. Key `*`: the commit
   names the module but no test; check whether it covers any of the module's tests, update only those.
+- DUPGONE: a dtest test in `duplicates` (detail) is gone. Find why (its analysis entry if DELETED, else
+  `git log -S 'def <test>(' upstream/next -- <file>`): moved/renamed → fix the path; deleted → drop the entry, or
+  point it at what replaced it (e.g. the test the deleting commit names as covering it) if that covers the same.
+  Re-decide: a RED that relied on it as `full` coverage needs another full duplicate, else not RED; this test may
+  now be the only coverage of what the gone one checked (removing it would leave a gap).
 - KEPT (detail `#<pr>`, from a removal PR report, not `delta.py`): the test was dropped from that removal PR because
   it isn't covered or must stay (`reason` says why). Verify that and re-decide GREEN vs YELLOW per the rubric (a
   `bug` → YELLOW); never RED. `reason` keeps its `Kept in scylla-dtest#<pr>:` start.

@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from gen_data import locate
+from gen_data import DTEST_PATH, locate
 
 ROOT = Path(__file__).resolve().parent.parent
 FIELDS = {"description", "origin", "commits", "relevance", "duplicates", "decision", "reason", "issues"}
@@ -26,8 +26,6 @@ TAGS = {  # see .claude/skills/analyze/prompt.md step 7
 REVIEW_KEYS = {"by", "url", "date", "pr", "verdict"}
 REVIEW_FINAL = {"url", "verdict"}  # can't change once committed
 VERDICT = {"keep": "GREEN", "remove": "RED"}
-
-DTEST_PATH = re.compile(r"(?:(?:scylla-)?dtest(?::|\s)\s*)?(?!test/)([\w/]+)\.py::(\w+::\w+)(?:\s*\(dtest\))?")
 
 # dtest tests a dev-accepted removal relies on (`full` duplicates): not RED, their removal needs its own review
 covers = {}  # (module, Class::test) → ["<module>::<test> (#<pr>)", ...]
