@@ -1400,8 +1400,8 @@
       "duplicates": [
         {
           "path": "compaction_additional_test.py::TestTimeWindowDataSegregation::test_streaming_on_rebuild_multidc",
-          "coverage": "full",
-          "note": "Same rebuild -> REST off-strategy -> _check_sstable_timestamps flow (vnodes, rebuild of new dc), ~43s vs ~98s. Same conditions: both vnodes only (skip_if tablets / !tablets), same job next-dtest-consistent-topology, release."
+          "coverage": "partial",
+          "note": "Same rebuild -> REST off-strategy -> _check_sstable_timestamps flow (vnodes only, gating, next-dtest-consistent-topology, release), ~50s vs ~102s; but it rebuilds a new DC from a single RF=1 source, so the rebuilt node never gets overlapping data from several peers."
         },
         {
           "path": "compaction_additional_test.py::TestTimeWindowDataSegregation::test_data_is_segregated_during_off_strategy",
@@ -1414,8 +1414,8 @@
           "note": "Same-DC repair-based rebuild from 2 peers (3 nodes, RF=3), checks data; no TWCS/off-strategy segregation. Complements test_streaming_on_rebuild_multidc, which rebuilds a new DC from 1 replica."
         }
       ],
-      "decision": "RED",
-      "reason": "Slow (~98s) and redundant: sibling test_streaming_on_rebuild_multidc runs the same RBNO rebuild + off-strategy + per-window check in ~43s, and test_data_is_segregated_during_off_strategy covers the repair->off-strategy segregation more strictly. Note: 'Streaming for rebuild successful' alternative is dead - scylla logs lowercase 'streaming for rebuild successful' (service/storage_service.cc:5257, non-repair-based branch of the raft rebuild) and watch_log_for is case-sensitive (compaction_additional_test.py:1201); no data validation after rebuild.",
+      "decision": "YELLOW",
+      "reason": "Kept in scylla-dtest#8096: removing it would leave a gap: it is the only TWCS rebuild that gets overlapping input from 2 peers (same DC, RF=3); test_streaming_on_rebuild_multidc rebuilds from a single RF=1 source (asked by Israel Fruchter (fruch) in https://github.com/scylladb/scylla-dtest/pull/8096#pullrequestreview-6346215332). Slow (~102s). test_data_is_segregated_during_off_strategy checks the repair -> off-strategy segregation with a stricter sstable count, but from one RF=1 node; test_verify_latest_copy_rebuild_node rebuilds from 2 peers without TWCS. Note: 'Streaming for rebuild successful' alternative is dead - scylla logs lowercase 'streaming for rebuild successful' (service/storage_service.cc:5257, non-repair-based branch of the raft rebuild) and watch_log_for is case-sensitive (compaction_additional_test.py:1201); no data validation after rebuild.",
       "issues": [
         {
           "kind": "note",
@@ -1430,7 +1430,11 @@
           "text": "No data validation after rebuild."
         }
       ],
-      "jira": "DTEST-873"
+      "jira": "DTEST-873",
+      "kept": {
+        "pr": 8096,
+        "gap": true
+      }
     },
     "TestTimeWindowDataSegregation::test_reshape_sstables_different_size_after_change_window_size": {
       "description": "Single node, TWCS 1-minute windows, 1 partition; writes 64 simulated minutes alternating 16-minute blocks of tiny (10B) and large (1MB) values, major -> one sstable per window (32 small, 32 large). ALTERs window to 64 minutes, restarts, and parses '[Reshape ...] Reshaping [...]' logs: every reshape job but the last must contain only small sstables; then major and assert 1 sstable within the new window. Guards scylla 299ffb1e1a (#9938: TWCS reshape reuses STCS logic to compact similar-sized files in an oversized bucket).",
