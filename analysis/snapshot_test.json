@@ -273,26 +273,21 @@
         "056f5dc7a8": "file-level: verify_stderr_empty helper renamed unused stdout var (lint, formatting)",
         "6b133cb32d": "file-level: removed @require('5603') after scylladb/scylladb#5603 was fixed (re-enabled this test)"
       },
-      "relevance": "Live: nodetool snapshot/clearsnapshot/listsnapshots and the REST snapshot API are still there; scylla serializes them with snapshot_ctl::_lock (rwlock, db/snapshot-ctl.hh:162, run_snapshot_modify_operation/run_snapshot_list_operation).",
+      "relevance": "Live: nodetool snapshot/clearsnapshot/listsnapshots and the REST snapshot API are still there; scylla serializes them with snapshot_ctl::_lock (rwlock, db/snapshot-ctl.hh:162, run_snapshot_modify_operation/run_snapshot_list_operation). nodetool listsnapshots no longer calls GET /storage_service/snapshots/size/true (scylla 5406a04b75 sums the per-table true sizes), so it now hits only get_snapshot_details, also under run_snapshot_list_operation.",
       "duplicates": [
         {
           "path": "test/cqlpy/test_snapshot.py::test_snapshot_parallel_operations",
           "coverage": "partial",
-          "note": "same op mix (per-table create, per-keyspace clear, create-all, list, clear) at 2x2 tables and tiny data, list without snapshots/size/true; f891b01b9f left the dtests needing hundreds of MB"
+          "note": "same op mix (per-table create, per-keyspace clear, create-all, list, clear) at 2x2 tables and tiny data, clears only its own tags; f891b01b9f left the dtests needing hundreds of MB. Its GET storage_service/snapshots is now all nodetool listsnapshots sends (5406a04b75)"
         },
         {
           "path": "snapshot_test.py::TestParallelSnapshotOperations::test_snapshot_parallel_in_complex_mode_creating_listing_clearing",
           "coverage": "partial",
           "note": "same 15x15x1000x1000 data; races create-all, per-table create, clear-all with periodic list/clear; lacks per-ks clear"
-        },
-        {
-          "path": "snapshot_test.py::TestParallelSnapshotOperations::test_parallel_operations_create_list_clear_for_all_ks",
-          "coverage": "partial",
-          "note": "same create/list/clear race, smaller data, 30s"
         }
       ],
       "decision": "YELLOW",
-      "reason": "Slow (139s) and largely overlaps test_snapshot_parallel_in_complex_mode_creating_listing_clearing (same data size, same ops except per-ks clear) and test_parallel_operations_create_list_clear_for_all_ks; the small-data op mix is now in test/cqlpy/test_snapshot.py::test_snapshot_parallel_operations (f891b01b9f), left in dtest only for its ~225MB data. Probably keep only one of the large-data tests. Note: SnapshotOperations.create_snapshots_per_keyspace_table (snapshot_test.py:65-74) appends (stdout, stderr) outside the inner cf loop (line 91), so only the last table per ks gets its stderr checked; nonzero exit still raises ToolError (ccmlib handle_external_tool_process), so impact is small.",
+      "reason": "Slow (139s) and largely overlaps test_snapshot_parallel_in_complex_mode_creating_listing_clearing (same data size, same ops except per-ks clear); the small-data op mix is in test/cqlpy/test_snapshot.py::test_snapshot_parallel_operations (f891b01b9f, which replaced test_parallel_operations_create_list_clear_for_all_ks, deleted in scylla-dtest#7713), left in dtest only for its ~225MB data. Probably keep only one of the large-data tests. Note: SnapshotOperations.create_snapshots_per_keyspace_table (snapshot_test.py:65-74) appends (stdout, stderr) outside the inner cf loop (line 73), so only the last table per ks gets its stderr checked; nonzero exit still raises ToolError (ccmlib handle_external_tool_process), so impact is small.",
       "issues": [
         {
           "kind": "note",
@@ -316,26 +311,21 @@
         "056f5dc7a8": "file-level: verify_stderr_empty helper renamed unused stdout var (lint, formatting)",
         "6b133cb32d": "file-level: removed @require('5603') after scylladb/scylladb#5603 was fixed (re-enabled this test)"
       },
-      "relevance": "Live: nodetool snapshot/clearsnapshot/listsnapshots and the REST snapshot API are still there; scylla serializes them with snapshot_ctl::_lock (rwlock, db/snapshot-ctl.hh:162, run_snapshot_modify_operation/run_snapshot_list_operation).",
+      "relevance": "Live: nodetool snapshot/clearsnapshot/listsnapshots and the REST snapshot API are still there; scylla serializes them with snapshot_ctl::_lock (rwlock, db/snapshot-ctl.hh:162, run_snapshot_modify_operation/run_snapshot_list_operation). nodetool listsnapshots no longer calls GET /storage_service/snapshots/size/true (scylla 5406a04b75 sums the per-table true sizes), so it now hits only get_snapshot_details, also under run_snapshot_list_operation.",
       "duplicates": [
         {
           "path": "test/cqlpy/test_snapshot.py::test_snapshot_parallel_operations",
           "coverage": "partial",
-          "note": "same op mix (per-table create, per-keyspace clear, create-all, list, clear) at 2x2 tables and tiny data, list without snapshots/size/true; f891b01b9f left the dtests needing hundreds of MB"
+          "note": "same op mix (per-table create, per-keyspace clear, create-all, list, clear) at 2x2 tables and tiny data, clears only its own tags; f891b01b9f left the dtests needing hundreds of MB. Its GET storage_service/snapshots is now all nodetool listsnapshots sends (5406a04b75)"
         },
         {
           "path": "snapshot_test.py::TestParallelSnapshotOperations::test_parallel_operations_with_large_data_size",
           "coverage": "partial",
           "note": "same data size and similar ops; this one adds periodic list/clear loops"
-        },
-        {
-          "path": "snapshot_test.py::TestParallelSnapshotOperations::test_parallel_operations_create_list_clear_for_all_ks",
-          "coverage": "partial",
-          "note": "list vs clear race at smaller scale"
         }
       ],
       "decision": "YELLOW",
-      "reason": "Most thorough list/clear/create stress: test/cqlpy/test_snapshot.py::test_snapshot_parallel_operations (f891b01b9f) has the op mix at small scale, but no scylla test uses large data or periodic list/clear loops. Slow (147s) and overlaps test_parallel_operations_with_large_data_size; keep one of the two. Note: SnapshotOperations.create_snapshots_per_keyspace_table (snapshot_test.py:65-74) appends (stdout, stderr) outside the inner cf loop (line 91), so only the last table per ks gets its stderr checked; nonzero exit still raises ToolError (ccmlib handle_external_tool_process), so impact is small.",
+      "reason": "Most thorough list/clear/create stress: test/cqlpy/test_snapshot.py::test_snapshot_parallel_operations (f891b01b9f) has the op mix at small scale, but no scylla test uses large data or periodic list/clear loops. Slow (147s) and overlaps test_parallel_operations_with_large_data_size; keep one of the two. Note: SnapshotOperations.create_snapshots_per_keyspace_table (snapshot_test.py:65-74) appends (stdout, stderr) outside the inner cf loop (line 73), so only the last table per ks gets its stderr checked; nonzero exit still raises ToolError (ccmlib handle_external_tool_process), so impact is small.",
       "issues": [
         {
           "kind": "note",
@@ -1690,7 +1680,7 @@
       }
     }
   },
-  "analyzed_at": "2026-11-23",
+  "analyzed_at": "2026-12-16",
   "scylla_rev": "964e5bbeb4",
   "dtest_rev": "72abf4e02519eaee457ad7da4b85115c8f211a95"
 }
