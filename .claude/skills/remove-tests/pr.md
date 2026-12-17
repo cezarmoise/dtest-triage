@@ -132,7 +132,7 @@ has binary files).
    code those and the dtest test exercise, and of the dtest test's own commits (skip ports and mass refactors).
    Rank by number and recency of commits; only people with a commit in that repo in the last 6 months
    (`git log --since=6.months --author=<name> -1`). Login: `gh api repos/scylladb/<repo>/commits/<sha> --jq
-   .author.login`. Never: cezarmoise, pehala, jsmolar, yarongilor, bots, swasik (dropped from the reviewers).
+   .author.login`. Never: cezarmoise, pehala, jsmolar, yarongilor, bots, swasik, nyh (dropped from the reviewers at the owner's request).
    `gh pr create -R scylladb/scylla-dtest --base next --head cezarmoise:<branch> --title "<title>" --body-file <file>
    --reviewer scylladb/dtest-maintainers[,<handoff Reviewers>][,<devs from history>] --assignee cezarmoise --label
    backport/none,area/test_efficiency` (the team, the review group's leads from groups.json and the devs from
