@@ -95,6 +95,13 @@ def line_map(path, old, new=REV):
     return out
 
 
+def exists(path, cls, func):
+    try:
+        return bool(locate(path, cls, func))
+    except KeyError:
+        return False
+
+
 def reline(analysis, path, old, new=REV, keys=None):
     """Move `<dtest file>.py:N` refs in analysis entries (`keys`, default all but DELETED) from rev `old` to `new`.
     Returns (moved refs, refs that pointed at changed/deleted lines)."""
@@ -232,7 +239,9 @@ def main():
         dst.write_text(json.dumps(data, indent=1))
         if old != data["rev"] and ana.exists():  # after the data write: a crash skips a reline, never doubles it
             a = json.loads(ana.read_text())
-            moved, unsure = reline(a, path, old, data["rev"])
+            # tests gone at REV: delta.py marks them DELETED later; their refs stay at the deleting rev
+            moved, unsure = reline(a, path, old, data["rev"], [
+                k for k, t in a["tests"].items() if t["decision"] != "DELETED" and exists(path, *k.split("::"))])
             if moved:
                 ana.write_text(json.dumps(a, indent=2, ensure_ascii=False) + "\n")
             print(f"{mod}: {moved} line refs moved{''.join(f'\n  check {u}' for u in unsure)}", file=sys.stderr)
