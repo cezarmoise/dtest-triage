@@ -120,6 +120,18 @@ has binary files).
      a bare list invites "have we looked?" (#8067).
    - Removed helpers and dead-but-kept code.
    - One `Closes: <key>` line per key of the handoff's Closes, except keys of kept tests.
+   - This section, verbatim (what `/removal-prs` needs from a review):
+     ```
+     ### For reviewers
+     Please give a verdict per test, as an inline comment on its commit or in your review:
+     - **remove**: the cited test covers it. Approving the PR means remove for every test you didn't comment on.
+     - **keep**: say what only this test checks, and what to do instead if anything (fix it, move it out of gating,
+       keep it until scylla has test X). Its commit is dropped here and the follow-up gets its own PR.
+     - Point out a wrong citation or claim and we'll fix it.
+
+     A review that only requests changes isn't a verdict, so please approve once you're satisfied. Your verdict is
+     final: a kept test won't be proposed for removal again.
+     ```
    - Sections of `.github/pull_request_template.md`. Testing: tick only what ran: pre-commit ruff, `pytest
      --collect-only` of the whole repo before/after (N tests / M items gone, nothing else); "No Jenkins run"
      unticked. Pre-checks: the backport line ticked and reworded "I added the backport/none label (test removals
