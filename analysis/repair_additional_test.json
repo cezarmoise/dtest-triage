@@ -375,23 +375,19 @@
         "c3471a97e4": "formatting (autopep8)",
         "98a2360a18": "moved body into RepairAdditionalBase._repair_kill_*_test (mgmt reuse)",
         "1ff606e3dc": "added to next-gating",
-        "e13f5e85ba": "file-level: run repair kill tests once instead of 5x (24 min runtime)"
+        "e13f5e85ba": "file-level: run repair kill tests once instead of 5x (24 min runtime)",
+        "43b2f7711f": "file-level: removed test_repair_kill_3 (#8102), naming this test as its cover"
       },
       "relevance": "Live for vnode keyspaces: 'starting user-requested repair' log at repair/repair.cc:1337; vnodes only (skip_if tablets).",
       "duplicates": [
         {
-          "path": "test/cluster/test_repair.py::test_shutdown_during_repair_master_write",
+          "path": "test/cluster/test_repair.py::test_shutdown_during_repair_write",
           "coverage": "partial",
-          "note": "Graceful stop of repair master mid-repair (deterministic via repair_finish_wait injection), tablets, asserts repair finishes + data; debug/dev only."
-        },
-        {
-          "path": "scylla-dtest repair_additional_test.py::TestRepairAdditional::test_repair_kill_3",
-          "coverage": "partial",
-          "note": "Same setup/action (stop master right after repair start)."
+          "note": "[master]: graceful stop of the repair master mid-repair (deterministic via repair_finish_wait injection), asserts the repair finishes and both nodes hold all rows; tablets only, skipped in release, targets sstable sealing (SCYLLADB-4888)."
         }
       ],
       "decision": "YELLOW",
-      "reason": "Assertion near-vacuous: node2 always holds its own 1000 keys and only 2000 exist, so 1000<=count<=2000 (repair_additional_test.py:1578) only fails on data loss; with 1000 tiny keys repair may finish before the 0-0.5s stop, so 'mid-repair' is not guaranteed. Real value = teardown crash/error log check. Note: NodetoolError swallowed (:1550).",
+      "reason": "Only dtest stopping the repair master mid-repair on vnodes in release: test_repair_kill_3 was removed in #8102 (43b2f7711f) relying on it, its scylla #699 crash check carried by the teardown 'Assertion.*failed' log check; the scylla test (test_shutdown_during_repair_write[master]) is tablets-only and skips release. Never RED. Kept YELLOW for the thin assertion: node2 always holds its own 1000 keys and only 2000 exist, so 1000<=count<=2000 (repair_additional_test.py:1578) only fails on data loss; with 2000 tiny keys repair may finish before the random 0-0.5s stop (repair_additional_test.py:1562), so 'mid-repair' is not guaranteed. Note: NodetoolError swallowed (repair_additional_test.py:1555).",
       "issues": [
         {
           "kind": "note",
@@ -488,7 +484,7 @@
         }
       ],
       "decision": "DELETED",
-      "reason": "Per Israel Fruchter (fruch) https://github.com/scylladb/scylla-dtest/pull/8102#pullrequestreview-6346215606: removal accepted. Redundant: same scenario as test_repair_kill_1 (repair_additional_test.py:1523 vs repair_additional_test.py:1594), and its only assertion (grep 'Assertion .* failed.', repair_additional_test.py:1594) is already done by the teardown critical-error check (dtest_setup.py check_errors_all_nodes, pattern 'Assertion.*failed'). No scylla test covers the scylla #699 shutdown-during-repair crash: test/cluster/test_repair.py::test_shutdown_during_repair_write[master] is tablets-only, skips release and checks repair sstable sealing on shutdown (SCYLLADB-4888).",
+      "reason": "Per Israel Fruchter (fruch) https://github.com/scylladb/scylla-dtest/pull/8102#pullrequestreview-6346215606: removal accepted. Redundant: same scenario as test_repair_kill_1 (repair_additional_test.py:1523 vs repair_additional_test.py:1594), and its only assertion (grep 'Assertion .* failed.', repair_additional_test.py:1640) is already done by the teardown critical-error check (dtest_setup.py check_errors_all_nodes, pattern 'Assertion.*failed'). No scylla test covers the scylla #699 shutdown-during-repair crash: test/cluster/test_repair.py::test_shutdown_during_repair_write[master] is tablets-only, skips release and checks repair sstable sealing on shutdown (SCYLLADB-4888).",
       "issues": [],
       "jira": "DTEST-886",
       "review": {
@@ -1905,16 +1901,16 @@
         {
           "path": "scylla-dtest repair_additional_test.py::TestRepairAdditional::test_repair_with_down_nodes_2b",
           "coverage": "full",
-          "note": "Vnodes only, like this test: a node down, repair of a live node raises NodetoolError (repair_additional_test.py:1846-1849) with ranges whose peers are all live and ranges with a down peer; then checks the live replicas were reconciled. Ranges with no live peer: test_repair_with_down_nodes_1a. Scylla counts partial and no-live-peer ranges alike in nr_failed_ranges (repair/repair.cc:946-961)."
+          "note": "Vnodes only, like this test: a node down, repair of a live node raises NodetoolError (repair_additional_test.py:1945-1948) with ranges whose peers are all live and ranges with a down peer; then checks the live replicas were reconciled. Ranges with no live peer: test_repair_with_down_nodes_1a. Scylla counts partial and no-live-peer ranges alike in nr_failed_ranges (repair/repair.cc:946-961)."
         },
         {
           "path": "scylla-dtest repair_additional_test.py::TestRepairAdditional::test_repair_with_down_nodes_1a",
           "coverage": "partial",
-          "note": "Not the 'same setup': since 2ae0479db, 1a uses racks r1:2, r2:1 with RF=2. NTS puts the replicas in distinct racks, so node3 is the peer of every node2 range: only the 'no live peer' case (same NodetoolError, repair_additional_test.py:1705-1707). This test (single rack) mixes ranges with a live peer and ranges without one; the mix stays in test_repair_with_down_nodes_2b."
+          "note": "Not the 'same setup': since 2ae0479db, 1a uses racks r1:2, r2:1 with RF=2. NTS puts the replicas in distinct racks, so node3 is the peer of every node2 range: only the 'no live peer' case (same NodetoolError, repair_additional_test.py:1780-1782). This test (single rack) mixes ranges with a live peer and ranges without one; the mix stays in test_repair_with_down_nodes_2b."
         }
       ],
       "decision": "DELETED",
-      "reason": "Per Israel Fruchter (fruch) https://github.com/scylladb/scylla-dtest/pull/8102#pullrequestreview-6346215606: removal accepted. Fully covered by test_repair_with_down_nodes_2b (vnodes only, a node down, repair raises NodetoolError, then a real partial-repair check) together with test_repair_with_down_nodes_1a for ranges with no live peer (same NodetoolError, repair_additional_test.py:1705-1707); scylla fails the repair for both kinds of range the same way (nr_failed_ranges, repair/repair.cc:946-961). Zero unique coverage, ~17s.",
+      "reason": "Per Israel Fruchter (fruch) https://github.com/scylladb/scylla-dtest/pull/8102#pullrequestreview-6346215606: removal accepted. Fully covered by test_repair_with_down_nodes_2b (vnodes only, a node down, repair raises NodetoolError, then a real partial-repair check) together with test_repair_with_down_nodes_1a for ranges with no live peer (same NodetoolError, repair_additional_test.py:1780-1782); scylla fails the repair for both kinds of range the same way (nr_failed_ranges, repair/repair.cc:946-961). Zero unique coverage, ~17s.",
       "issues": [],
       "jira": "DTEST-889",
       "review": {
@@ -1932,7 +1928,7 @@
       }
     },
     "TestRepairAdditional::test_repair_with_down_nodes_1a": {
-      "description": "3 nodes (racks r1:2, r2:1) RF=2, HH off; write keys 0-999 via node1 (node2 down) and 1000-1999 via node2 (node1 down); stop node3, repair node2 and expect NodetoolError (vnodes), start node3, repair node3 and assert SELECT * via node2 returns 2000 rows. Verifies a repair failing due to a down node still repairs the ranges whose replicas are alive (scylla #127).",
+      "description": "3 nodes (racks r1:2, r2:1) RF=2, HH off; write keys 0-999 via node1 (node2 down) and 1000-1999 via node2 (node1 down); stop node3, repair node2 and expect NodetoolError (vnodes), start node3, repair node3 and assert SELECT * via node2 returns 2000 rows. Written for scylla #127 (a failing repair still repairs ranges with live replicas), but with these racks node3 is the other replica of every node2 range: it checks the repair fails when no range has a live peer, and that node3's repair alone reconciles everything (docstring says so since e9c6a317e).",
       "origin": {
         "sha": "4858c31574ee7486b14ad0f3538a5b2de9f8d31f",
         "date": "2016-01-21",
@@ -1947,9 +1943,10 @@
         "98a2360a18": "move into RepairAdditionalBase",
         "c35eab0e6f": "formatting (mutable default arg)",
         "36a75a3da5": "file-level: tablets branch skips the failing repair; node.repair(keyspace=)",
-        "2ae0479db1": "file-level: RF-rack-valid topology (r1:2, r2:1) makes node3 a replica of every range, voiding the docstring premise"
+        "2ae0479db1": "file-level: RF-rack-valid topology (r1:2, r2:1) makes node3 a replica of every range, voiding the docstring premise",
+        "e9c6a317ea": "file-level: docstring/comments corrected (node3 in every range, failed repair repairs nothing, partial repair not checked); no behavior change"
       },
-      "relevance": "Live: 'partial' ranges repaired with live peers only (repair/repair.cc:915-929). On tablets the failing-repair step is skipped (:1779) and node3.repair runs a full cluster repair, so the tablets run is a plain repair. 32 runs, 100%, ~56s.",
+      "relevance": "Live: ranges without live peers fail the repair (repair/repair.cc:915-929). On tablets the failing-repair step is skipped (repair_additional_test.py:1705) and node3.repair runs a full cluster repair, so the tablets run is a plain repair. 100 runs, 100%, ~35s.",
       "duplicates": [
         {
           "path": "scylla-dtest repair_additional_test.py::TestRepairAdditional::test_repair_ignore_nodes",
@@ -1959,7 +1956,7 @@
         {
           "path": "scylla-dtest repair_additional_test.py::TestRepairAdditional::test_repair_with_down_nodes_2b",
           "coverage": "partial",
-          "note": "Vnodes only (skip_if tablets, repair_additional_test.py:2534; runs only in next-dtest-consistent-topology): covers the vnodes run (NodetoolError with a node down, then partial-repair result with 2000 rows while the node is still down); misses this test's next-dtest-tablets run."
+          "note": "Vnodes only (skip_if tablets, repair_additional_test.py:2534): NodetoolError with node4 down, then a real partial-repair check (2000 rows while node4 is still down). Its node2 ranges have some live peers, this test's none; scylla counts both in nr_failed_ranges (repair/repair.cc:946-961). Misses this test's next-dtest-tablets run."
         },
         {
           "path": "scylla-dtest repair_additional_test.py::TestRepairAdditional::test_repair_disjoint_row_3nodes",
@@ -1968,18 +1965,18 @@
         }
       ],
       "decision": "YELLOW",
-      "reason": "Bug: since 2ae0479db1 racks are r1:2/r2:1 with RF=2, so node3 replicates every range and its final full repair alone yields 2000 rows (docstring premise void). Vnodes run: what it still checks (NodetoolError with node3 down, then a repair) is covered by test_repair_with_down_nodes_2b, which is vnodes-only (skip_if tablets, repair_additional_test.py:2534). Tablets run (next-dtest-tablets): the failing-repair step is skipped (repair_additional_test.py:1705), leaving a plain tablet repair with RF=2 on 3 nodes; no duplicate verified under the same conditions (test_repair_disjoint_row_3nodes runs on tablets but with RF=3 on 3 nodes), so YELLOW, not RED.",
+      "reason": "Vnodes run: the NodetoolError when no range of node2 has a live peer (repair_additional_test.py:1705-1707) goes through the same nr_failed_ranges path as test_repair_with_down_nodes_2b's (repair/repair.cc:946-961), but test_repair_with_down_nodes_1 was removed in #8102 (e9c6a317ea) relying on this test for that case, so not RED. Tablets run (next-dtest-tablets): the failing-repair step is skipped, leaving a plain tablet repair with RF=2 on 3 nodes in 2 racks; no duplicate verified under the same conditions (test_repair_disjoint_row_3nodes uses RF=3). Previous wrong-scenario bug fixed: e9c6a317ea corrected the docstring/comments that claimed a partial repair. Note: partial repair by the failed repair is not exercised (docstring says so).",
       "issues": [
         {
-          "kind": "bug",
-          "tag": "wrong-scenario",
-          "ref": "2ae0479db1",
-          "text": "Racks r1:2/r2:1 with RF=2 put node3 in every range; its final full repair yields 2000 rows regardless of partial repair. The 'partial repair' the docstring describes is never checked, and the comment that node1 is the live peer of the other half of node2's vnodes (repair_additional_test.py:1701) is false."
+          "kind": "note",
+          "tag": "limited-check",
+          "ref": "repair_additional_test.py:1665-1667",
+          "text": "Racks r1:2/r2:1 put node3 in every range: the failed repair repairs nothing, node3's repair alone yields 2000 rows; partial repair unchecked (documented)."
         },
         {
           "kind": "note",
           "tag": "other",
-          "ref": "",
+          "ref": "repair_additional_test.py:1705",
           "text": "On tablets the failing-repair step is skipped; run is a plain cluster repair."
         }
       ],
@@ -2007,7 +2004,7 @@
         {
           "path": "scylla-dtest repair_additional_test.py::TestRepairAdditional::test_repair_with_down_nodes_2b",
           "coverage": "full",
-          "note": "Same 4 nodes RF=3 one-node-down setup (node4 instead of node3); asserts NodetoolError for node2.repair and node3.repair (repair_additional_test.py:1845-1848), then checks the live replicas were reconciled."
+          "note": "Same 4 nodes RF=3 one-node-down setup (node4 instead of node3); asserts NodetoolError for node2.repair and node3.repair (repair_additional_test.py:1944-1947), then checks the live replicas were reconciled."
         },
         {
           "path": "scylla-dtest repair_additional_test.py::TestRepairAdditional::test_repair_with_down_nodes_2a",
@@ -2016,7 +2013,7 @@
         }
       ],
       "decision": "DELETED",
-      "reason": "Per Israel Fruchter (fruch) https://github.com/scylladb/scylla-dtest/pull/8102#pullrequestreview-6346215606: removal accepted. Fully covered by test_repair_with_down_nodes_2b: same 4 nodes / RF=3 / one node down, same NodetoolError assertion (repair_additional_test.py:1845-1848), plus more checks. Cheap (~23s) so little time saved, but no unique coverage.",
+      "reason": "Per Israel Fruchter (fruch) https://github.com/scylladb/scylla-dtest/pull/8102#pullrequestreview-6346215606: removal accepted. Fully covered by test_repair_with_down_nodes_2b: same 4 nodes / RF=3 / one node down, same NodetoolError assertion (repair_additional_test.py:1944-1947), plus more checks. Cheap (~23s) so little time saved, but no unique coverage.",
       "issues": [],
       "jira": "DTEST-891",
       "review": {
@@ -2123,7 +2120,7 @@
       "issues": []
     }
   },
-  "analyzed_at": "2026-12-08",
-  "scylla_rev": "1d60433290",
-  "dtest_rev": "08f8bf041627c3eda9c889c6e1569331fb1a937e"
+  "analyzed_at": "2026-12-18",
+  "scylla_rev": "a5d69ef543",
+  "dtest_rev": "f46b663a7a6badbab4c9511c8aff81f4f73a3e09"
 }
